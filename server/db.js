@@ -615,6 +615,15 @@ for (const t of db.prepare("SELECT id, fields FROM test_types WHERE family='salt
   }
 }
 
+// Perfil carga–velocidad: la velocidad se marca a mano en el vídeo → «máxima» = VMC de la mejor repetición
+{
+  const t = db.prepare("SELECT id, fields FROM test_types WHERE name='Sentadilla · perfil carga–velocidad'").get();
+  const f = t && JSON.parse(t.fields);
+  if (f && f.some(x => /^V\. máxima/.test(x.label))) db.prepare('UPDATE test_types SET fields=? WHERE id=?').run(JSON.stringify(f.map(x => (/^V\. máxima/.test(x.label) ? { ...x, label: x.label.replace('V. máxima', 'V. mejor rep.') } : x))), t.id);
+}
+// Una sola vez: los tests de lesionados con lado derecho/izquierdo pasan a los tests del jugador (registro único)
+if (!getSetting.get('_m_injtests_team')) { require('./lib/injtests').migrateLegacy(db); putSetting.run('_m_injtests_team', '1'); }
+
 // Una sola vez: el ACWR pasa a mostrarse a los jugadores en «Mi progreso» (se puede volver a ocultar en Cuentas)
 if (!getSetting.get('_m_showacwr')) {
   const pv = getSetting.get('playerView');

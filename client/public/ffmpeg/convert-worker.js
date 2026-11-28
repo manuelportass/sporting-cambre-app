@@ -28,7 +28,7 @@ self.onmessage = async e => {
     const ext = (/\.[a-z0-9]+$/i.exec(name || '') || ['.mov'])[0].toLowerCase();
     c.FS.writeFile('in' + ext, new Uint8Array(data));
     self.postMessage({ type: 'stage', stage: 'run' });
-    c.exec('-i', 'in' + ext, '-an', '-vf', 'scale=min(640\\,iw):-2', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-g', '12', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-movflags', '+faststart', 'out.mp4');
+    c.exec('-i', 'in' + ext, '-an', '-vf', 'scale=min(640\\,iw):-2', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-g', '12', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-fps_mode', 'passthrough', '-movflags', '+faststart', 'out.mp4');
     const ret = c.ret; c.reset();
     if (ret !== 0) throw new Error('No se ha podido convertir este vídeo.');
     const out = c.FS.readFile('out.mp4');

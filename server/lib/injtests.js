@@ -75,3 +75,91 @@ function clean(kind, b) {
   throw bad('Tipo de test no válido.');
 }
 module.exports = { clean, MOB };
+
+// ---------- Vínculo con los tests del primer equipo ----------
+// Los tests de movilidad, Y-Balance, salto unilateral y perímetros se guardan una sola vez, en los tests del jugador
+// (derecha / izquierda). La lesión los muestra convertidos a «lado lesionado / lado sano» según su lateralidad,
+// desde la fecha de la lesión hasta su cierre (o hasta hoy si sigue abierta).
+const TEAM = { mov: 'Movilidad', ybt: 'Y-Balance Test', per: 'Perímetros', cmjD: 'CMJ pierna derecha', cmjI: 'CMJ pierna izquierda' };
+const MOB_PAIR = { rodilla: 'rodilla_flexion', wblt: 'tobillo_wblt', cadera_act: 'cadera_flexion_activa', cadera_pas: 'cadera_flexion_pasiva' };
+const PAIR_MOB = Object.fromEntries(Object.entries(MOB_PAIR).map(([a, b]) => [b, a]));
+const typeIds = db => Object.fromEntries(Object.entries(TEAM).map(([k, name]) => [k, db.prepare('SELECT id FROM test_types WHERE name=?').get(name)?.id]));
+// Lado lesionado → sufijo (_d / _i). Sin lateralidad derecha/izquierda se muestra derecha («les») frente a izquierda («sano»).
+const sideKeys = lat => (lat === 'izquierda' ? ['i', 'd'] : ['d', 'i']);
+
+function teamTests(db, inj) {
+  const ids = typeIds(db);
+  const to = inj.closed_at ? String(inj.closed_at).slice(0, 10) : '9999-12-31';
+  const rows = db.prepare(`SELECT * FROM test_results WHERE player_id=? AND date>=? AND date<=? AND test_type_id IN (${Object.values(ids).filter(Boolean).join(',') || 0}) ORDER BY date DESC, id DESC`)
+    .all(inj.player_id, inj.injury_date, to).map(r => ({ ...r, v: JSON.parse(r.values_json) }));
+  const [L, S] = sideKeys(inj.laterality);
+  const sides = inj.laterality === 'derecha' || inj.laterality === 'izquierda' ? 'ls' : 'di';
+  const out = [];
+  const item = (r, kind, data, part) => out.push({ id: `t${r.id}${part ? ':' + part : ''}`, team_id: r.id, part: part || null, source: 'team', sides, date: r.date, kind, data, notes: r.notes || null });
+  for (const r of rows) {
+    const v = r.v, g = k => (v[k] == null ? null : Number(v[k]));
+    if (r.test_type_id === ids.mov) for (const [p, test] of Object.entries(MOB_PAIR)) {
+      const les = g(`${p}_${L}`), sano = g(`${p}_${S}`);
+      if (les != null && sano != null) item(r, 'movilidad', { test, label: MOB[test], les: r1(les), sano: r1(sano), lsi: lsi(les, sano) }, p);
+    }
+    if (r.test_type_id === ids.ybt) {
+      const s = x => ({ ant: g('ant_' + x), pm: g('pm_' + x), pl: g('pl_' + x) });
+      const les = s(L), sano = s(S), leg_les = g('long_' + L), leg_sano = g('long_' + S);
+      if ([les.ant, les.pm, les.pl, sano.ant, sano.pm, sano.pl].every(x => x != null) && leg_les && leg_sano) {
+        const comp = (o, Lg) => r1((o.ant + o.pm + o.pl) / (3 * Lg) * 100), cl = comp(les, leg_les), cs = comp(sano, leg_sano);
+        item(r, 'ybt', { leg_les, leg_sano, les, sano, comp_les: cl, comp_sano: cs, lsi: { ant: lsi(les.ant, sano.ant), pm: lsi(les.pm, sano.pm), pl: lsi(les.pl, sano.pl), comp: lsi(cl, cs) }, diff_ant: r1(Math.abs(les.ant - sano.ant)) });
+      }
+    }
+    if (r.test_type_id === ids.per) {
+      const seg = p => { const les = g(`${p}_${L}`), sano = g(`${p}_${S}`); return les != null && sano != null ? { les: r1(les), sano: r1(sano), diff: r1(les - sano), lsi: lsi(les, sano), alt: null } : null; };
+      const muslo = seg('muslo'), gemelo = seg('gemelo');
+      if (muslo || gemelo) item(r, 'perimetro', { muslo, gemelo });
+    }
+  }
+  // Salto: CMJ pierna derecha + CMJ pierna izquierda del mismo día
+  const byDate = new Map();
+  for (const r of rows) if (r.test_type_id === ids.cmjD || r.test_type_id === ids.cmjI) {
+    const s = r.test_type_id === ids.cmjD ? 'd' : 'i';
+    if (!byDate.has(r.date)) byDate.set(r.date, {});
+    const o = byDate.get(r.date); if (!o[s]) o[s] = r;
+  }
+  for (const [date, o] of byDate) {
+    if (!o.d || !o.i) continue;
+    const les = o[L], sano = o[S], a = x => (x.v.altura == null ? null : Number(x.v.altura)), m = x => (x.v.media == null ? null : Number(x.v.media));
+    if (a(les) == null || a(sano) == null) continue;
+    out.push({ id: `t${o.d.id}-${o.i.id}`, team_id: null, team_ids: [o.d.id, o.i.id], source: 'team', sides, date, kind: 'salto',
+      data: { test: 'cmj_unilateral', les: r1(a(les)), sano: r1(a(sano)), lsi: lsi(a(les), a(sano)), les_media: m(les), sano_media: m(sano), lsi_media: lsi(m(les), m(sano)), method: /vídeo/i.test(les.device || '') ? 'video' : 'manual' },
+      notes: [les.notes, sano.notes].filter(Boolean).join(' · ') || null });
+  }
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+// Una sola vez: los tests de lesionados antiguos (movilidad, Y-Balance, salto y perímetros) de lesiones con lado derecho
+// o izquierdo pasan a los tests del jugador, para que haya un único registro. Los de fuerza se quedan en la lesión.
+function migrateLegacy(db) {
+  const ids = typeIds(db);
+  if (Object.values(ids).some(x => !x)) return 0;
+  const proto = id => db.prepare('SELECT protocol FROM test_types WHERE id=?').get(id)?.protocol || null;
+  const ins = db.prepare('INSERT INTO test_results(test_type_id,player_id,date,values_json,protocol,notes) VALUES (?,?,?,?,?,?)');
+  const list = db.prepare(`SELECT t.*, i.player_id, i.laterality FROM injury_tests t JOIN injuries i ON i.id=t.injury_id
+    WHERE t.kind IN ('movilidad','ybt','salto','perimetro') AND i.laterality IN ('derecha','izquierda')`).all();
+  let n = 0;
+  db.transaction(() => {
+    for (const t of list) {
+      const d = JSON.parse(t.data), [L, S] = sideKeys(t.laterality), note = ['Registrado desde la lesión', t.notes].filter(Boolean).join(' · ');
+      const put = (typeId, values) => ins.run(typeId, t.player_id, t.date, JSON.stringify(values), proto(typeId), note);
+      if (t.kind === 'movilidad' && PAIR_MOB[d.test]) put(ids.mov, { [`${PAIR_MOB[d.test]}_${L}`]: d.les, [`${PAIR_MOB[d.test]}_${S}`]: d.sano });
+      else if (t.kind === 'ybt') put(ids.ybt, { [`long_${L}`]: d.leg_les, [`long_${S}`]: d.leg_sano, [`ant_${L}`]: d.les.ant, [`pm_${L}`]: d.les.pm, [`pl_${L}`]: d.les.pl, [`ant_${S}`]: d.sano.ant, [`pm_${S}`]: d.sano.pm, [`pl_${S}`]: d.sano.pl, [`comp_${L}`]: d.comp_les, [`comp_${S}`]: d.comp_sano });
+      else if (t.kind === 'perimetro') put(ids.per, { [`muslo_${L}`]: d.muslo?.les ?? null, [`muslo_${S}`]: d.muslo?.sano ?? null, [`gemelo_${L}`]: d.gemelo?.les ?? null, [`gemelo_${S}`]: d.gemelo?.sano ?? null });
+      else if (t.kind === 'salto') {
+        const leg = s => (s === 'd' ? ids.cmjD : ids.cmjI);
+        put(leg(L), { altura: d.les, media: d.les_media ?? null }); put(leg(S), { altura: d.sano, media: d.sano_media ?? null });
+      } else continue;
+      db.prepare('DELETE FROM injury_tests WHERE id=?').run(t.id); n++;
+    }
+  })();
+  return n;
+}
+module.exports.teamTests = teamTests;
+module.exports.migrateLegacy = migrateLegacy;
+module.exports.TEAM = TEAM;

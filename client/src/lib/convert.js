@@ -26,6 +26,7 @@ export function usePlayableVideo(file) {
   const [state, setState] = useState('ok'); // ok | bad | converting | failed
   const [prog, setProg] = useState({ stage: 'load', p: 0 });
   const [msg, setMsg] = useState('');
+  const [why, setWhy] = useState('codec'); // codec | pixels
   const url = useMemo(() => URL.createObjectURL(cur), [cur]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   const busy = useRef(false);
@@ -40,5 +41,7 @@ export function usePlayableVideo(file) {
   const fail = () => { if (cur !== file || state !== 'ok') { if (cur !== file) { setMsg('Ni siquiera convertido se puede abrir este vídeo.'); setState('failed'); } return; } setState('bad'); convert(); };
   // Algunos navegadores abren el archivo pero no la imagen (solo el audio): también se convierte
   const checkMeta = v => { if (!v.videoWidth) { fail(); return false; } return true; };
-  return { url, file: cur, state, prog, msg, fail, checkMeta, convert, converted: cur !== file };
+  // El navegador abre el vídeo pero no deja leer su imagen (fotogramas negros; p. ej. vídeo HDR en iPhone)
+  const needPixels = () => { if (cur !== file) { setMsg('Ni convertido se puede leer la imagen de este vídeo.'); setState('failed'); return; } setWhy('pixels'); setState('bad'); convert(); };
+  return { url: url + '#t=0.001', file: cur, state, prog, msg, why, fail, checkMeta, convert, needPixels, converted: cur !== file };
 }

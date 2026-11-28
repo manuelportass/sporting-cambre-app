@@ -2,25 +2,24 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ResponsiveContainer, ComposedChart, LineChart, Line, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceArea, ReferenceDot } from 'recharts';
 import { api } from '../api';
-import { BRZYCKI, PCTS, analyze, drawAt, frameSize, linfit, loadFor, repStats, trackBar } from '../lib/bar';
+import { BRZYCKI, PCTS, linfit, loadFor } from '../lib/bar';
+import FrameStepper from './FrameStepper';
 import { fmtDate, fmtNum, todayISO } from '../lib/format';
-import { usePlayableVideo } from '../lib/convert';
-import VideoConvert from './VideoConvert';
 import { ErrorBox, Field, Modal, useApi, useToast } from './ui';
 
 export const RM_TEST = 'Sentadilla · 1RM estimado';
 export const LV_TEST = 'Sentadilla · perfil carga–velocidad';
 const REPS = 5;
 
-export default function SquatLab({ types, onClose, onSaved }) {
+export default function SquatLab({ types, initialPid = '', onClose, onSaved }) {
   const toast = useToast();
   const players = useApi('/players?category=senior');
   const rmType = types.find(t => t.name === RM_TEST), lvType = types.find(t => t.name === LV_TEST);
-  const [pid, setPid] = useState('');
+  const [pid, setPid] = useState(String(initialPid || ''));
   const rms = useApi(pid && rmType ? `/team/tests?type_id=${rmType.id}&player_id=${pid}` : null);
   const [date, setDate] = useState(todayISO());
   const [rmIn, setRmIn] = useState({ peso: '', reps: '' });
-  const [res, setRes] = useState({}); // pct → { mcv, vpeak, rom, fps }
+  const [res, setRes] = useState({}); // pct → { mcv, vmax, rom, reps, fps }
   const [active, setActive] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -46,9 +45,9 @@ export default function SquatLab({ types, onClose, onSaved }) {
       const r2 = x => Math.round(x * 100) / 100;
       await api.post('/team/tests', {
         test_type_id: lvType.id, player_id: Number(pid), date, protocol: lvType.protocol,
-        device: `Vídeo · seguimiento de barra · ${[...new Set(PCTS.map(p => res[p]?.fps).filter(Boolean))].join('/')} fps`,
+        device: `Vídeo · marcado manual del disco · ${[...new Set(PCTS.map(p => res[p]?.fps).filter(Boolean))].join('/')} fps`,
         values: { v20: r2(res[20].mcv), v40: r2(res[40].mcv), v60: r2(res[60].mcv), v80: r2(res[80].mcv), p20: r2(res[20].vmax), p40: r2(res[40].vmax), p60: r2(res[60].vmax), p80: r2(res[80].vmax), rm },
-        notes: `1RM ${fmtNum(rm, 1)} kg (${fmtDate(lastRm.date)}). ` + PCTS.map(p => `${p} % = ${fmtNum(loadFor(rm, p), 1)} kg: v. media ${fmtNum(res[p].mcv, 2)} m/s · v. máxima ${fmtNum(res[p].vmax, 2)} m/s (${res[p].n} rep. VMC/pico: ${res[p].reps.map(x => `${fmtNum(x.mcv, 2)}/${fmtNum(x.vpeak, 2)}`).join(' · ')}) · ${Math.round(res[p].rom * 100)} cm`).join(' | ')
+        notes: `1RM ${fmtNum(rm, 1)} kg (${fmtDate(lastRm.date)}). ` + PCTS.map(p => `${p} % = ${fmtNum(loadFor(rm, p), 1)} kg: v. media ${fmtNum(res[p].mcv, 2)} m/s · v. máxima ${fmtNum(res[p].vmax, 2)} m/s (${res[p].n} rep. VMC: ${res[p].reps.map(x => fmtNum(x.mcv, 2)).join(' · ')}) · recorrido ${Math.round(res[p].rom * 100)} cm`).join(' | ')
           + (fit ? ` | Recta: v = ${fmtNum(fit.icpt, 3)} ${fit.slope < 0 ? '−' : '+'} ${fmtNum(Math.abs(fit.slope), 4)}·kg (R² ${fmtNum(fit.r2, 2)})` : ''),
       });
       toast('Perfil carga–velocidad guardado'); onSaved?.(); onClose();
@@ -83,8 +82,8 @@ export default function SquatLab({ types, onClose, onSaved }) {
           <details className="jl-tips"><summary>Cómo grabar</summary><ul className="small">
             <li>Móvil <b>fijo</b> (trípode), en horizontal, <b>de lado</b> y perpendicular a la barra, a la altura de la barra con el jugador de pie, a unos 2–3 m.</li>
             <li>Que se vea el <b>disco entero</b> durante toda la repetición; discos de 45 cm si es posible (si no, indica su diámetro).</li>
-            <li>Cámara lenta (60–240 fps) si se puede. <b>{REPS} repeticiones consecutivas en el mismo vídeo</b> por carga, a la <b>máxima velocidad intencional</b> en la subida. La app marca las {REPS} repeticiones y los puntos de inicio y final de cada subida (puedes corregirlos) y calcula la velocidad media y la máxima.</li>
-            <li>El vídeo no se guarda: se analiza en este dispositivo.</li>
+            <li>Cámara lenta (60–240 fps) si se puede. <b>{REPS} repeticiones consecutivas en el mismo vídeo</b> por carga, a la <b>máxima velocidad intencional</b> en la subida. En el visor marcas el diámetro del disco y, en cada repetición, el centro del disco abajo (inicio de la subida) y arriba (final).</li>
+            <li>El vídeo no se guarda ni se sube: se revisa en este dispositivo.</li>
           </ul></details>
           <div className="sq-loads">{PCTS.map(p => <div key={p} className={'sq-load' + (res[p] ? ' ok' : '') + (active?.pct === p ? ' on' : '')}>
             <span className="sq-pct">{p} %</span><b>{fmtNum(loadFor(rm, p), 1)} <small>kg</small></b>
@@ -95,12 +94,12 @@ export default function SquatLab({ types, onClose, onSaved }) {
             onCancel={() => setActive(null)} onDone={r => { setRes(o => ({ ...o, [active.pct]: r })); setActive(null); }} />}
         </div>}
         {pts.length > 0 && <div className="grid g2" style={{ alignItems: 'start' }}>
-          {[['Velocidad máxima', ptsMax, fitMax, 'Velocidad pico más alta de las 5 repeticiones de cada carga.'], ['Velocidad media', pts, fit, 'Media de la velocidad media concéntrica (VMC) de las 5 repeticiones de cada carga.']].map(([t, P, F, note]) => <div key={t} className="card"><h3 style={{ marginTop: 0 }}>3 · {t}</h3><LVChart pts={P} fit={F} rm={rm} height={220} label={t} />
+          {[['Velocidad máxima', ptsMax, fitMax, 'Velocidad media concéntrica de la MEJOR repetición de cada carga (el pico instantáneo no se puede medir marcando a mano).'], ['Velocidad media', pts, fit, 'Media de la velocidad media concéntrica (VMC) de las 5 repeticiones de cada carga.']].map(([t, P, F, note]) => <div key={t} className="card"><h3 style={{ marginTop: 0 }}>3 · {t}</h3><LVChart pts={P} fit={F} rm={rm} height={220} label={t} />
             {F && <div className="sq-fit small"><span>v = <b>{fmtNum(F.icpt, 2)} {F.slope < 0 ? '−' : '+'} {fmtNum(Math.abs(F.slope), 4)} × kg</b></span><span>R² <b>{fmtNum(F.r2, 2)}</b></span><span>−{fmtNum(Math.abs(F.slope * 10), 3)} m/s cada 10 kg</span></div>}
             <p className="small muted" style={{ margin: '6px 0 0' }}>{note}</p></div>)}
           </div>}
-        {pts.length > 0 && <div className="card"><h3 style={{ marginTop: 0 }}>Repeticiones por carga</h3><div className="table-wrap"><table className="t small"><thead><tr><th>Carga</th>{Array.from({ length: REPS }, (_, k) => <th key={k} className="n">Rep. {k + 1}<br /><span className="muted">VMC / pico</span></th>)}<th className="n">Media</th><th className="n">Máxima</th></tr></thead>
-          <tbody>{PCTS.filter(p => res[p]).map(p => <tr key={p}><td>{p} % · {fmtNum(loadFor(rm, p), 1)} kg</td>{Array.from({ length: REPS }, (_, k) => { const r = res[p].reps[k]; return <td key={k} className="n">{r ? <>{fmtNum(r.mcv, 2)} / {fmtNum(r.vpeak, 2)}</> : '—'}</td>; })}<td className="n"><b>{fmtNum(res[p].mcv, 2)}</b></td><td className="n"><b>{fmtNum(res[p].vmax, 2)}</b></td></tr>)}</tbody></table></div>
+        {pts.length > 0 && <div className="card"><h3 style={{ marginTop: 0 }}>Repeticiones por carga</h3><div className="table-wrap"><table className="t small"><thead><tr><th>Carga</th>{Array.from({ length: REPS }, (_, k) => <th key={k} className="n">Rep. {k + 1}<br /><span className="muted">VMC</span></th>)}<th className="n">Media</th><th className="n">Máxima</th></tr></thead>
+          <tbody>{PCTS.filter(p => res[p]).map(p => <tr key={p}><td>{p} % · {fmtNum(loadFor(rm, p), 1)} kg</td>{Array.from({ length: REPS }, (_, k) => { const r = res[p].reps[k]; return <td key={k} className="n">{r ? fmtNum(r.mcv, 2) : '—'}</td>; })}<td className="n"><b>{fmtNum(res[p].mcv, 2)}</b></td><td className="n"><b>{fmtNum(res[p].vmax, 2)}</b></td></tr>)}</tbody></table></div>
           {PCTS.some(p => !res[p]) && <p className="small muted" style={{ margin: '6px 0 0' }}>Graba las cuatro cargas para guardar el perfil.</p>}</div>}
       </>}
       <ErrorBox error={err} />
@@ -125,137 +124,58 @@ export function LVChart({ pts, fit, rm, height = 240, prev, label = 'VMC' }) {
 }
 
 // Un vídeo: escala (diámetro del disco) + punto a seguir → trayectoria → repeticiones
+// Marcado manual: 1) diámetro del disco (dos toques: borde superior e inferior) para pasar de píxeles a metros;
+// 2) en cada repetición, centro del disco abajo (inicio de la subida) y arriba (final). VMC = desplazamiento / tiempo.
 function BarAnalyzer({ file, title, onDone, onCancel }) {
-  const src = usePlayableVideo(file), url = src.url;
-  const video = useRef(null), box = useRef(null), abort = useRef(null), drag = useRef(null);
-  const [stage, setStage] = useState('load');
-  const [mode, setMode] = useState('line'); // line | point
-  const [line, setLine] = useState(null);
-  const [pt, setPt] = useState(null);
   const [diam, setDiam] = useState('45');
-  const [realFps, setRealFps] = useState('');
-  const [prog, setProg] = useState(0);
-  const [out, setOut] = useState(null);
-  const [marks, setMarks] = useState([]); // [{ start, end, on }] inicio y final de cada fase concéntrica (editables)
-  const [sel, setSel] = useState(0);
-  const [raw, setRaw] = useState(null); // trayectoria en píxeles y tiempos del vídeo
-  const cS = useRef(null), cE = useRef(null);
-  const [err, setErr] = useState(null);
-  const onMeta = () => { if (!src.checkMeta(video.current)) return; try { video.current.currentTime = Math.min(0.1, video.current.duration / 2); } catch { /* */ } setStage('calib'); };
-  const P = e => { const r = box.current.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  const down = e => { if (stage !== 'calib') return; e.preventDefault(); box.current.setPointerCapture?.(e.pointerId); const p = P(e); if (mode === 'line') { drag.current = p; setLine({ a: p, b: p }); } else { setPt(p); } };
-  const move = e => { if (drag.current) setLine({ a: drag.current, b: P(e) }); };
-  const up = () => { if (drag.current) { drag.current = null; setMode('point'); } };
-  const pxLen = () => { if (!line) return 0; const { W, H } = frameSize(video.current); return Math.hypot((line.b.x - line.a.x) * W, (line.b.y - line.a.y) * H); };
-  const run = async () => {
-    setErr(null); setStage('run'); setProg(0);
-    const ctl = { aborted: false }; abort.current = ctl;
-    try {
-      const len = pxLen();
-      const tr = await trackBar(video.current, pt, { onProgress: setProg, signal: ctl, plateRadiusPx: len / 2 });
-      const scale = Number(realFps) > 0 ? tr.fps / Number(realFps) : 1;
-      const a = analyze(tr.pts, Number(diam) / 100 / len, scale);
-      setOut({ ...a, fps: Number(realFps) > 0 ? Number(realFps) : tr.fps }); setRaw(tr);
-      setMarks((a.reps || []).slice(0, 8).map(r => ({ start: r.start, end: r.end, on: true }))); setSel(0);
-      if (a.error) setErr(a.error);
-      setStage('review');
-    } catch (e) { if (e.message !== 'Cancelado') setErr('No se ha podido leer el vídeo en este navegador.'); setStage('calib'); }
+  const [cal, setCal] = useState([]); // [p1, p2] bordes del disco
+  const [reps, setReps] = useState([]); // [{ a: { k, p }, b: { k, p } }]
+  const [k, setK] = useState(0);
+  const step = cal.length < 2 ? 'cal' : 'rep';
+  const onTap = (p, cur) => {
+    if (step === 'cal') { setCal(c => (c.length < 2 ? [...c, p] : c)); return; }
+    const x = [...reps]; while (x.length <= k) x.push({});
+    const r = { ...x[k] };
+    if (!r.a || r.b) { r.a = { k: cur, p }; r.b = null; } else r.b = { k: cur, p };
+    x[k] = r; setReps(x);
+    if (r.a && r.b && k < REPS - 1) setTimeout(() => setK(k + 1), 250);
   };
-  useEffect(() => () => { if (abort.current) abort.current.aborted = true; }, []);
-  const ok = line && pxLen() > 10 && pt && Number(diam) > 0;
-  const stats = out?.t ? marks.map(m => ({ ...repStats(out, m.start, m.end), on: m.on })) : [];
-  const chosen = stats.filter(r => r.on && r.mcv != null);
-  const avg = k => chosen.length ? chosen.reduce((x, r) => x + r[k], 0) / chosen.length : null;
-  const rep = chosen.length ? { mcv: avg('mcv'), vpeak: avg('vpeak'), vmax: Math.max(...chosen.map(r => r.vpeak)), rom: avg('rom'), dur: avg('dur'), n: chosen.length, best: Math.max(...chosen.map(r => r.mcv)), reps: chosen.map(r => ({ mcv: r.mcv, vpeak: r.vpeak, rom: r.rom })) } : null;
-  const nudge = (k, w, d) => setMarks(o => o.map((m, i) => { if (i !== k) return m; const v = Math.max(0, Math.min(out.t.length - 1, m[w] + d)); return w === 'start' ? { ...m, start: Math.min(v, m.end - 2) } : { ...m, end: Math.max(v, m.start + 2) }; }));
-  const addRep = () => {
-    const n = out.t.length, used = marks.flatMap(m => [m.start, m.end]).sort((a, b) => a - b), cuts = [0, ...used, n - 1];
-    let gi = 0, gl = -1; for (let i = 0; i + 1 < cuts.length; i++) if (cuts[i + 1] - cuts[i] > gl) { gl = cuts[i + 1] - cuts[i]; gi = i; }
-    let lo = cuts[gi], hi = cuts[gi + 1], a = lo, b = hi;
-    for (let i = lo; i <= hi; i++) if (out.h[i] < out.h[a]) a = i;
-    for (let i = a; i <= hi; i++) if (out.h[i] > out.h[b] || b < a) b = i;
-    if (b - a < 3) { a = lo; b = Math.min(hi, lo + 10); }
-    setMarks(o => [...o, { start: a, end: b, on: true }].sort((x, y) => x.start - y.start));
-  };
-  // Fotogramas de inicio y final de la repetición seleccionada, con el punto seguido
-  const mk = marks[sel];
-  useEffect(() => {
-    if (stage !== 'review' || !raw || !mk) return;
-    let off = false;
-    (async () => {
-      const v = video.current; v.pause();
-      for (const [c, i] of [[cS.current, mk.start], [cE.current, mk.end]]) {
-        if (off || !c) return;
-        await drawAt(v, raw.pts[i].t, c);
-        const g = c.getContext('2d'); g.strokeStyle = '#e30613'; g.lineWidth = 2; g.beginPath(); g.arc(raw.pts[i].x, raw.pts[i].y, 9, 0, 7); g.stroke();
-        g.beginPath(); g.moveTo(0, raw.pts[i].y); g.lineTo(c.width, raw.pts[i].y); g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]);
-      }
-    })();
-    return () => { off = true; };
-  }, [stage, raw, sel, mk?.start, mk?.end]); // eslint-disable-line
-  const series = out?.t ? out.t.map((t, i) => ({ t, h: out.h[i] * 100, v: out.v[i] })) : [];
-
-  return <div className="card jl-an">
-    <div className="row between"><h3 style={{ margin: 0 }}>{title} · {file.name}</h3><button className="btn sm ghost" onClick={() => { if (abort.current) abort.current.aborted = true; onCancel(); }}>Cancelar</button></div>
-    <VideoConvert src={src} />
-    <div className="jl-stage" style={{ display: stage === 'review' || src.state !== 'ok' ? 'none' : undefined }}>
-      <div ref={box} className="jl-vid" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        <video ref={video} src={url} muted playsInline preload="auto" onLoadedMetadata={onMeta} onError={src.fail} />
-        <svg className="sq-ov" viewBox="0 0 1 1" preserveAspectRatio="none">
-          {line && <line x1={line.a.x} y1={line.a.y} x2={line.b.x} y2={line.b.y} stroke="#2a78d6" strokeWidth="0.006" />}
-          {pt && <><circle cx={pt.x} cy={pt.y} r="0.012" fill="none" stroke="#e30613" strokeWidth="0.005" /><circle cx={pt.x} cy={pt.y} r="0.003" fill="#e30613" /></>}
-        </svg>
-      </div>
-      {stage === 'calib' && <div className="stack" style={{ gap: 8 }}>
-        <div className="sq-steps">
-          <button className={mode === 'line' ? 'on' : ''} onClick={() => setMode('line')}><b>1</b> Arrastra de un borde a otro del disco {line && pxLen() > 10 ? '✓' : ''}</button>
-          <button className={mode === 'point' ? 'on' : ''} onClick={() => setMode('point')}><b>2</b> Toca el centro del disco (extremo de la barra) {pt ? '✓' : ''}</button>
-        </div>
+  return <FrameStepper file={file} title={`Sentadilla ${title} · marcado manual`} onCancel={onCancel} zoomDefault={false} zoomCenter={{ x: 0.5, y: 0.5 }} onTap={onTap}
+    tapHint={step === 'cal' ? `Paso 1: toca el borde SUPERIOR y luego el INFERIOR del disco (${cal.length}/2).` : `Repetición ${k + 1}: busca el punto más bajo y toca el CENTRO del disco; después avanza hasta el final de la subida y vuelve a tocar el centro.`}
+    points={() => [
+      ...cal.map((p, i) => ({ ...p, color: '#2a78d6', label: i ? '' : `⌀ ${diam} cm`, line: i ? cal[0] : null })),
+      ...reps.flatMap((r, i) => [r.a && { ...r.a.p, color: i === k ? '#e30613' : '#999', label: i === k ? `R${i + 1} inicio` : '' }, r.b && { ...r.b.p, color: i === k ? '#2e9e4f' : '#999', label: i === k ? `R${i + 1} final` : '', line: r.a?.p }]).filter(Boolean),
+    ]}>
+    {api => {
+      const W = api.vw, H = api.vh;
+      const px = cal.length === 2 ? Math.hypot((cal[0].x - cal[1].x) * W, (cal[0].y - cal[1].y) * H) : null;
+      const mPerPx = px && Number(diam) > 0 ? Number(diam) / 100 / px : null;
+      const calc = r => {
+        if (!r?.a || !r?.b || !mPerPx || r.b.k <= r.a.k) return null;
+        const d = (r.a.p.y - r.b.p.y) * H * mPerPx, t = api.dt(r.b.k - r.a.k);
+        return d > 0.05 && t > 0 ? { mcv: d / t, rom: d, t } : null;
+      };
+      const out = Array.from({ length: REPS }, (_, i) => calc(reps[i]));
+      const ok = out.filter(Boolean);
+      const mean = ok.length ? ok.reduce((a, r) => a + r.mcv, 0) / ok.length : null, max = ok.length ? Math.max(...ok.map(r => r.mcv)) : null;
+      const r = reps[k] || {};
+      return <div className="stack" style={{ gap: 10 }}>
         <div className="inline-fields">
-          <Field label="Diámetro del disco (cm)"><input type="number" min="10" max="60" step="0.5" value={diam} onChange={e => setDiam(e.target.value)} /></Field>
-          <Field label="¿Cámara lenta? fps reales" hint="vacío si se reproduce a velocidad normal"><input type="number" min="1" max="1000" placeholder="p. ej. 240" value={realFps} onChange={e => setRealFps(e.target.value)} /></Field>
+          <Field label="Diámetro del disco (cm)"><input type="number" min="10" max="60" step="0.5" value={diam} onChange={e => setDiam(e.target.value)} style={{ maxWidth: 110 }} /></Field>
+          <div className="field"><span>Calibración</span><span className="small">{px ? <>✔ {fmtNum(px, 0)} px = {diam} cm <button className="btn xs ghost" onClick={() => setCal([])}>Repetir</button></> : `Toca los dos bordes del disco (${cal.length}/2)`}</span></div>
         </div>
-        <div className="row"><button className="btn primary" disabled={!ok} onClick={run}>Analizar repetición</button></div>
-      </div>}
-      {stage === 'run' && <div className="stack" style={{ gap: 6 }}><span className="small">Siguiendo la barra… {Math.round(prog * 100)} %</span><div className="jl-bar"><i style={{ width: prog * 100 + '%' }} /></div></div>}
-    </div>
-    {stage === 'review' && out && <div className="stack" style={{ gap: 10 }}>
-      {series.length > 0 && <ResponsiveContainer width="100%" height={180}><LineChart data={series} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-        <CartesianGrid stroke="#ecede8" /><XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} tickFormatter={v => fmtNum(v, 1) + ' s'} stroke="#9a9b95" fontSize={10} />
-        <YAxis yAxisId="h" stroke="#9a9b95" fontSize={10} width={40} unit=" cm" /><YAxis yAxisId="v" orientation="right" stroke="#9a9b95" fontSize={10} width={46} unit=" m/s" />
-        {marks.map((m, i) => <ReferenceArea key={i} yAxisId="h" x1={out.t[m.start]} x2={out.t[m.end]} fill={m.on ? '#e30613' : '#9a9b95'} fillOpacity={i === sel ? 0.22 : m.on ? 0.1 : 0.06} label={{ value: String(i + 1), position: 'insideTop', fontSize: 11, fontWeight: 700 }} />)}
-        {marks.map((m, i) => <ReferenceDot key={'s' + i} yAxisId="h" x={out.t[m.start]} y={out.h[m.start] * 100} r={4} fill="#2e9e4f" stroke="#fff" />)}
-        {marks.map((m, i) => <ReferenceDot key={'e' + i} yAxisId="h" x={out.t[m.end]} y={out.h[m.end] * 100} r={4} fill="#e30613" stroke="#fff" />)}
-        <Line yAxisId="h" dataKey="h" stroke="#111511" dot={false} strokeWidth={2} isAnimationActive={false} />
-        <Line yAxisId="v" dataKey="v" stroke="#2a78d6" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-      </LineChart></ResponsiveContainer>}
-      <div className="small muted"><span style={{ color: '#111511' }}>━</span> altura de la barra · <span style={{ color: '#2a78d6' }}>━</span> velocidad · zonas rojas = subidas que entran en la media</div>
-      <div className="small muted"><span style={{ color: '#2e9e4f' }}>●</span> inicio de la subida (punto más bajo) · <span style={{ color: '#e30613' }}>●</span> final (punto más alto). Toca una repetición para revisar sus puntos.</div>
-      {marks.length > 0 && <div className="table-wrap"><table className="t small sq-reps"><thead><tr><th>Rep.</th><th className="n">Recorrido</th><th className="n">Duración</th><th className="n">V. media (VMC)</th><th className="n">V. máxima (pico)</th><th>En el cálculo</th><th /></tr></thead>
-        <tbody>{stats.map((r, i) => <tr key={i} className={i === sel ? 'sel' : ''} onClick={() => setSel(i)}>
-          <td><b>{i + 1}</b></td><td className="n">{r.rom != null ? Math.round(r.rom * 100) + ' cm' : '—'}</td><td className="n">{r.dur != null ? fmtNum(r.dur, 2) + ' s' : '—'}</td>
-          <td className="n"><b>{r.mcv != null ? fmtNum(r.mcv, 2) : '—'}</b></td><td className="n">{r.vpeak != null ? fmtNum(r.vpeak, 2) : '—'}</td>
-          <td><input type="checkbox" checked={r.on} onClick={e => e.stopPropagation()} onChange={() => setMarks(o => o.map((m, k) => (k === i ? { ...m, on: !m.on } : m)))} /></td>
-          <td><button className="btn xs ghost" onClick={e => { e.stopPropagation(); setMarks(o => o.filter((_, k) => k !== i)); setSel(0); }} aria-label="Quitar">×</button></td></tr>)}</tbody></table></div>}
-      {marks.length !== REPS && <div className="alert warn small"><span>⚠</span><div>Se esperan {REPS} repeticiones y hay {marks.length}. {marks.length < REPS ? 'Puedes añadir una a mano y ajustar sus puntos.' : 'Quita las que no correspondan.'}</div></div>}
-      {marks.length < 8 && <div><button className="btn sm" onClick={addRep}>+ Añadir repetición a mano</button></div>}
-      {mk && <div className="card sq-adj"><b className="small">Repetición {sel + 1} · puntos exactos de la fase concéntrica</b>
-        <div className="mj-fr">{[['start', 'Inicio (abajo)', cS], ['end', 'Final (arriba)', cE]].map(([w, l, ref]) => <div key={w}><span className="small muted">{l} · {fmtNum(out.t[mk[w]], 2)} s</span><canvas ref={ref} />
-          <div className="row" style={{ gap: 3 }}><button className="btn xs" onClick={() => nudge(sel, w, -5)}>«</button><button className="btn xs" onClick={() => nudge(sel, w, -1)}>‹ fotograma</button><button className="btn xs" onClick={() => nudge(sel, w, 1)}>fotograma ›</button><button className="btn xs" onClick={() => nudge(sel, w, 5)}>»</button></div></div>)}</div></div>}
-      {rep && <div className="jl-res">
-        <div><small>Velocidad media · {rep.n} rep.</small><b>{fmtNum(rep.mcv, 2)} <small>m/s</small></b></div>
-        <div><small>Velocidad máxima</small><b>{fmtNum(rep.vmax, 2)} <small>m/s</small></b></div>
-        <div><small>Mejor VMC</small><b>{fmtNum(rep.best, 2)} <small>m/s</small></b></div>
-        <div><small>Recorrido medio</small><b>{Math.round(rep.rom * 100)} <small>cm</small></b></div>
-        <div><small>Vídeo</small><b>{out.fps} <small>fps</small></b></div>
-      </div>}
-      {rep && (rep.rom < 0.3 || rep.rom > 0.9) && <div className="alert warn small"><span>⚠</span><div>Recorrido medio poco habitual para una sentadilla ({Math.round(rep.rom * 100)} cm): revisa el diámetro del disco y que el punto siga el extremo de la barra.</div></div>}
-      {err && <div className="alert warn small"><span>⚠</span><div>{err}</div></div>}
-      <div className="row">
-        <button className="btn" onClick={() => { setStage('calib'); setOut(null); setRaw(null); setMarks([]); setErr(null); }}>Volver a marcar y analizar</button>
-        <button className="btn primary" disabled={!rep} onClick={() => onDone({ mcv: rep.mcv, vmax: rep.vmax, vpeak: rep.vpeak, rom: rep.rom, n: rep.n, best: rep.best, reps: rep.reps, list: rep.reps.map(r => r.mcv), fps: out.fps })}>Usar: media {rep ? fmtNum(rep.mcv, 2) : '—'} · máx. {rep ? fmtNum(rep.vmax, 2) : '—'} m/s</button>
-      </div>
-    </div>}
-    {stage !== 'review' && err && <ErrorBox error={err} />}
-  </div>;
+        {step === 'rep' && <>
+          <div className="chips">{Array.from({ length: REPS }, (_, i) => <button key={i} type="button" className={'chip' + (k === i ? ' on' : '')} onClick={() => { setK(i); if (reps[i]?.a) api.setCur(reps[i].a.k); }}>Rep. {i + 1}{out[i] ? ` · ${fmtNum(out[i].mcv, 2)}` : ''}</button>)}</div>
+          <div className="small">{!r.a ? <>Rep. {k + 1}: toca el <b>centro del disco en el punto más bajo</b>.</> : !r.b ? <>Rep. {k + 1}: inicio en el fotograma {r.a.k}. Avanza al <b>final de la subida</b> y toca el centro del disco.</> : out[k] ? <>Rep. {k + 1}: {fmtNum(out[k].rom * 100, 0)} cm en {fmtNum(out[k].t, 2)} s → <b>{fmtNum(out[k].mcv, 2)} m/s</b>. Toca otra vez para volver a marcarla.</> : <span className="muted">Rep. {k + 1}: revisa las marcas (el final debe estar más arriba y después del inicio). Toca otra vez para repetirla.</span>}</div>
+        </>}
+        <div className="jl-sum">
+          <div><small>Velocidad media ({ok.length}/{REPS} rep.)</small><b>{mean != null ? fmtNum(mean, 2) : '—'} <small>m/s</small></b></div>
+          <div><small>Mejor repetición</small><b>{max != null ? fmtNum(max, 2) : '—'} <small>m/s</small></b></div>
+          <div><small>Precisión</small><span className="small muted">{fmtNum(api.realFps, 0)} fps · ±1 fotograma = ±{ok.length ? fmtNum(ok[0].mcv * (1 / api.realFps) / ok[0].t * 100, 0) : '—'} % de la velocidad</span></div>
+        </div>
+        <button className="btn primary" disabled={ok.length < 3} onClick={() => onDone({ mcv: mean, vmax: max, n: ok.length, rom: ok.reduce((a, r) => a + r.rom, 0) / ok.length, reps: out.map(r => r && { mcv: r.mcv }), fps: api.realFps })}>
+          {ok.length < 3 ? `Marca al menos 3 repeticiones (${ok.length}/${REPS})` : `Usar: media ${fmtNum(mean, 2)} · mejor ${fmtNum(max, 2)} m/s`}</button>
+      </div>;
+    }}
+  </FrameStepper>;
 }

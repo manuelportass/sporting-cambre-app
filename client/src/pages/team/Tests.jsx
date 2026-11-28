@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { api } from '../../api';
-import { Avatar, Confirm, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Tabs, useApi, useToast } from '../../components/ui';
+import { Avatar, Confirm, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, useApi, useToast } from '../../components/ui';
 import { MultiLine } from '../../components/charts';
 import { exportCSV, exportXLSX } from '../../lib/files';
 import { fmtDate, fmtNum, todayISO } from '../../lib/format';
@@ -9,40 +9,54 @@ import JumpLab from '../../components/JumpLab';
 import { useReadOnly } from '../../App';
 import SquatLab, { LV_TEST, RM_TEST } from '../../components/SquatLab';
 import { VO2_NOTE, isIFT, mergeVO2, vo2Detail, withVO2 } from '../../lib/vo2';
-import { FAMILY, FAMILY_ORDER, cmjLsiType, defaultOption, delta, inputFields, mergeCmj, symColor, symmetry, viewOptions, weakSide } from '../../lib/tests';
+import { FAMILY, FAMILY_ORDER, cmjLsiType, defaultOption, delta, inputFields, mergeCmj, pairsOf, singlesOf, symColor, symmetry, viewOptions, weakSide } from '../../lib/tests';
 import { Delta, DuoBar, LsiGauge, Spark } from '../../components/TestViz';
 import { AngleTool } from '../../components/InjuryTests';
+import TestEntry, { CMJ_UNI, angleMode } from '../../components/TestEntry';
 
 export default function Tests() {
   const types = useApi('/team/test-types');
   const [typeId, setTypeId] = useState(null);
   const ro = useReadOnly();
-  const [tab, setTab] = useState('resultados');
+  const [view, setView] = useState('resultados'); // resultados | comparar | historial | configurar
+  const [entry, setEntry] = useState(false);
+  const [team, setTeam] = useState(false);
+  const [rev, setRev] = useState(0); // recarga las vistas tras guardar
   const all = useMemo(() => { if (!types.data) return null; const v = cmjLsiType(types.data); return v ? [...types.data, v] : types.data; }, [types.data]);
   useEffect(() => { if (all?.length && !all.find(t => t.id === typeId)) setTypeId((all.find(isIFT) || all[0]).id); }, [all, typeId]);
   const type = all?.find(t => t.id === typeId);
   const virt = type?.virtual;
+  const bump = () => setRev(x => x + 1);
   return <div>
-    <PageHead back="/primer-equipo" title="Tests físicos" />
-    <Tabs value={tab} onChange={setTab} tabs={[{ key: 'resultados', label: 'Resultados' }, ...(ro ? [] : [{ key: 'registrar', label: 'Registrar' }]), { key: 'comparar', label: 'Evolución' }, { key: 'historial', label: 'Tabla' }, ...(ro ? [] : [{ key: 'configurar', label: 'Configurar' }])]} />
-    {all && tab !== 'configurar' && <TestPicker types={all} value={typeId} onChange={setTypeId} />}
-    {types.loading ? <Loading /> : <>
-      {tab === 'resultados' && type && (virt ? <CmjResults key={type.id} type={type} /> : <Results key={type.id} type={type} />)}
-      {virt && tab !== 'resultados' && tab !== 'configurar' && <div className="card"><p style={{ marginTop: 0 }}><b>«CMJ unilateral · LSI» combina dos tests</b></p><p className="small muted">Une «CMJ pierna derecha» y «CMJ pierna izquierda» del mismo día y calcula el LSI (pierna menor / pierna mayor × 100). Para {tab === 'registrar' ? 'registrar' : 'ver la tabla o la evolución de'} los saltos, elige cada pierna:</p>
-        <div className="row" style={{ gap: 8 }}><button className="btn" onClick={() => setTypeId(type.dId)}>CMJ pierna derecha</button><button className="btn" onClick={() => setTypeId(type.iId)}>CMJ pierna izquierda</button></div></div>}
-      {tab === 'registrar' && !ro && type && !virt && <Register type={type} types={types.data} />}
-      {tab === 'historial' && type && !virt && <History type={type} />}
-      {tab === 'comparar' && type && !virt && <Compare type={type} />}
-      {tab === 'configurar' && !ro && <Configure types={types.data} reload={types.reload} />}
+    <PageHead back="/primer-equipo" title="Tests físicos" actions={!ro && types.data && <>
+      <button className="btn primary" onClick={() => setEntry(true)}>+ Registrar test</button>
+      <button className="btn" onClick={() => setTeam(true)}>Registrar a todo el equipo</button>
+      <button className={'btn ghost' + (view === 'configurar' ? ' on' : '')} title="Configurar los tests" aria-label="Configurar los tests" onClick={() => setView(view === 'configurar' ? 'resultados' : 'configurar')}>⚙</button></>} />
+    {types.loading ? <Loading /> : view === 'configurar' ? <div className="stack">
+      <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setView('resultados')}>← Volver a los resultados</button>
+      <Configure types={types.data} reload={types.reload} /></div> : <>
+      <div className="tbar">
+        {all && <TestSelect types={all} value={typeId} onChange={setTypeId} />}
+        <Seg value={view} onChange={setView} options={[{ value: 'resultados', label: 'Resultados' }, { value: 'comparar', label: 'Evolución' }, { value: 'historial', label: 'Tabla' }]} />
+      </div>
+      <div key={rev}>
+        {view === 'resultados' && type && (virt ? <CmjResults key={type.id} type={type} /> : <Results key={type.id} type={type} />)}
+        {virt && view !== 'resultados' && <div className="card"><p style={{ marginTop: 0 }}><b>«CMJ unilateral · LSI» combina dos tests</b></p><p className="small muted">Une «CMJ pierna derecha» y «CMJ pierna izquierda» del mismo día. Para ver {view === 'comparar' ? 'la evolución' : 'la tabla'}, elige una de las dos piernas:</p>
+          <div className="row" style={{ gap: 8 }}><button className="btn" onClick={() => setTypeId(type.dId)}>CMJ pierna derecha</button><button className="btn" onClick={() => setTypeId(type.iId)}>CMJ pierna izquierda</button></div></div>}
+        {view === 'historial' && type && !virt && <History type={type} />}
+        {view === 'comparar' && type && !virt && <Compare type={type} />}
+      </div>
     </>}
+    {entry && <TestEntry types={types.data} initialTypeId={virt ? CMJ_UNI : undefined} onClose={() => setEntry(false)} onSaved={bump} />}
+    {team && <TeamRegister types={types.data} initialTypeId={virt ? type.dId : typeId} onClose={() => { setTeam(false); bump(); }} />}
   </div>;
 }
 
-// Selector de test: fichas agrupadas por familia
-function TestPicker({ types, value, onChange }) {
+// Selector de test compacto, agrupado por familias
+function TestSelect({ types, value, onChange }) {
   const fams = FAMILY_ORDER.map(f => [f, types.filter(t => (FAMILY[t.family] ? t.family : 'otro') === f)]).filter(([, l]) => l.length);
-  return <div className="tpick">{fams.map(([f, l]) => <div key={f} className="tp-fam"><span>{FAMILY[f]}</span>
-    <div>{l.map(t => <button key={t.id} className={(t.id === value ? 'on' : '') + (t.virtual ? ' virt' : '')} onClick={() => onChange(t.id)}>{t.name}</button>)}</div></div>)}</div>;
+  return <label className="tsel"><span>Test</span><select value={value ?? ''} onChange={e => { const t = types.find(x => String(x.id) === e.target.value); if (t) onChange(t.id); }}>
+    {fams.map(([f, l]) => <optgroup key={f} label={FAMILY[f]}>{l.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)}</select></label>;
 }
 
 // Resultados: test → retest de cada jugador, de un vistazo
@@ -69,7 +83,7 @@ function ResultsView({ type: baseType, rows0 }) {
   const o = opts.find(x => x.id === optId) || opts[0];
   const sort = o.pair || sort0 !== 'lsi' ? sort0 : 'valor';
   const data = useMemo(() => (l.data || []).map(mergeVO2), [l.data]);
-  if (!data.length) return <Empty title="Todavía no hay resultados de este test">Regístralos en la pestaña «Registrar».</Empty>;
+  if (!data.length) return <Empty title="Todavía no hay resultados de este test">Pulsa «+ Registrar test» (un jugador) o «Registrar a todo el equipo».</Empty>;
   const byP = new Map();
   for (const r of data) { if (!byP.has(r.player_id)) byP.set(r.player_id, { id: r.player_id, name: r.player_name, photo: r.photo_file_id, list: [] }); byP.get(r.player_id).list.push(r); }
   const dec = (o.field || o.pair).decimals, unit = (o.field || o.pair).unit, better = (o.field || o.pair).better;
@@ -125,24 +139,40 @@ function ResultsView({ type: baseType, rows0 }) {
   </div>;
 }
 
+// Registrar un test a todo el equipo de una vez: una fila por jugador. Si el test tiene muchos campos
+// (derecha / izquierda), se rellenan por grupos (p. ej. una articulación cada vez) para no llenar la pantalla de casillas.
+function TeamRegister({ types, initialTypeId, onClose }) {
+  const real = types.filter(t => t.name !== 'Peso corporal');
+  const [typeId, setTypeId] = useState(real.some(t => t.id === initialTypeId) ? initialTypeId : real[0]?.id);
+  const type = real.find(t => t.id === typeId);
+  return <Modal wide title="Registrar a todo el equipo" onClose={onClose}>
+    <div className="stack" style={{ gap: 12 }}>
+      <TestSelect types={real} value={typeId} onChange={setTypeId} />
+      {type && <Register key={type.id} type={type} types={types} />}
+    </div>
+  </Modal>;
+}
 function Register({ type, types }) {
   const [jl, setJl] = useState(false);
   const [sq, setSq] = useState(false);
   const isSquat = type.name === RM_TEST || type.name === LV_TEST;
   const inFields = inputFields(type);
+  const pairs = pairsOf(inFields), singles = singlesOf(inFields);
+  const groups = pairs.length >= 2 ? [...pairs.map(p => ({ key: p.key, label: p.label, fields: [p.d, p.i] })), ...(singles.length ? [{ key: '__otros', label: 'Otros', fields: singles }] : [])] : null;
+  const [grp, setGrp] = useState(groups?.[0].key);
+  const cols = groups ? groups.find(g => g.key === grp)?.fields || [] : inFields;
   const [angle, setAngle] = useState(null); // { pid, key, mode, title } para medir un ángulo con foto (Movilidad)
-  const angleMode = k => (k.startsWith('rodilla') ? 'knee' : k.startsWith('wblt') ? 'tibia' : k.startsWith('cadera') ? 'hip' : null);
   const toast = useToast();
   const players = useApi('/players?category=senior');
   const [meta, setMeta] = useState({ date: todayISO(), device: '', protocol: type.protocol || '', conditions: '' });
   const [vals, setVals] = useState({});
   const [err, setErr] = useState(null);
   const [saved, setSaved] = useState(null); // VO₂máx estimado de lo recién guardado (30-15 IFT)
-  useEffect(() => { setVals({}); setSaved(null); setMeta(m => ({ ...m, protocol: type.protocol || '' })); }, [type.id, type.protocol]);
+  const filled = (pid, k) => vals[pid]?.[k] !== undefined && vals[pid]?.[k] !== '';
   const save = async () => {
-    const items = Object.entries(vals).filter(([, v]) => type.fields.some(f => v[f.key] !== '' && v[f.key] !== undefined))
+    const items = Object.entries(vals).filter(([pid]) => type.fields.some(f => filled(pid, f.key)))
       .map(([pid, v]) => ({ test_type_id: type.id, player_id: Number(pid), ...meta, notes: v.__notes || null,
-        values: Object.fromEntries(type.fields.map(f => [f.key, v[f.key] === '' || v[f.key] === undefined ? null : v[f.key]])) }));
+        values: Object.fromEntries(type.fields.map(f => [f.key, filled(pid, f.key) ? v[f.key] : null])) }));
     if (!items.length) return setErr('Introduce al menos un resultado.');
     try {
       const r = await api.post('/team/tests', { items }); toast(`${items.length} resultado(s) guardado(s)`); setVals({}); setErr(null);
@@ -150,30 +180,32 @@ function Register({ type, types }) {
     }
     catch (e) { setErr(e.message); }
   };
+  const nFilled = Object.keys(vals).filter(pid => type.fields.some(f => filled(pid, f.key))).length;
   return <div className="stack">
-    {type.family === 'salto' && <div className="card jl-cta"><span className="jl-ico">🎥</span><div style={{ flex: 1 }}><b>Medir con vídeo</b><div className="small muted">Graba o adjunta 3 saltos por jugador: la altura se calcula sola por el tiempo de vuelo y se guardan el salto más alto y la media.</div></div>
+    {type.family === 'salto' && <div className="card jl-cta"><span className="jl-ico">🎥</span><div style={{ flex: 1 }}><b>Medir con vídeo</b><div className="small muted">Un jugador detrás de otro: marcas los 3 saltos de cada vídeo y pasas al siguiente.</div></div>
       <button className="btn primary" onClick={() => setJl(true)}>Test con vídeo</button></div>}
     {jl && <JumpLab types={types} initialTypeId={type.id} onClose={() => setJl(false)} />}
-    {isSquat && <div className="card jl-cta"><span className="jl-ico">🏋️</span><div style={{ flex: 1 }}><b>Sentadilla: 1RM y velocidad con vídeo</b><div className="small muted">Registra el 1RM estimado (Brzycki) y graba la sentadilla al 20, 40, 60 y 80 % del 1RM: se mide la velocidad de la barra y se dibuja la curva carga–velocidad.</div></div>
+    {isSquat && <div className="card jl-cta"><span className="jl-ico">🏋️</span><div style={{ flex: 1 }}><b>Sentadilla: 1RM y velocidad con vídeo</b><div className="small muted">1RM estimado (Brzycki) y velocidad de la barra al 20, 40, 60 y 80 % del 1RM marcando el disco en el vídeo.</div></div>
       <button className="btn primary" onClick={() => setSq(true)}>Abrir</button></div>}
     {sq && <SquatLab types={types} onClose={() => setSq(false)} />}
-    {type.name === 'Movilidad' && <div className="alert info small"><span>ⓘ</span><div>Escribe los ángulos o pulsa 📷 en cualquier casilla para medirlo sobre una foto de lado (tocando los puntos de referencia). La foto no se guarda.</div></div>}
-    {type.name === 'Y-Balance Test' && <div className="alert info small"><span>ⓘ</span><div>La puntuación compuesta de cada pierna se calcula sola al guardar: (anterior + posteromedial + posterolateral) / (3 × longitud de la pierna) × 100.</div></div>}
     {angle && <AngleTool mode={angle.mode} title={angle.title} onClose={() => setAngle(null)} onDone={a => { setVals(o => ({ ...o, [angle.pid]: { ...o[angle.pid], [angle.key]: String(Math.round(a * 10) / 10) } })); setAngle(null); }} />}
-    {type.name === 'Perímetros' && <div className="alert info small"><span>ⓘ</span><div>El índice cintura-cadera se calcula solo al guardar (cintura / cadera). Puedes dejar en blanco los perímetros que no midas.</div></div>}
-    {type.name === RM_TEST && <div className="alert info small"><span>ⓘ</span><div>El 1RM estimado se calcula solo al guardar: 1RM = peso / (1,0278 − 0,0278 × repeticiones) (Brzycki, 1993). Entre 1 y 10 repeticiones.</div></div>}
-    <div className="card"><div className="row"><Field label="Fecha" required><input type="date" value={meta.date} onChange={e => setMeta({ ...meta, date: e.target.value })} /></Field></div>
-      <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>Dispositivo, condiciones y protocolo</summary><div className="inline-fields" style={{ marginTop: 10 }}>
-      <Field label="Dispositivo / método"><input type="text" value={meta.device} onChange={e => setMeta({ ...meta, device: e.target.value })} placeholder="p. ej. plataforma de contacto, fotocélulas" /></Field>
-      <Field label="Condiciones de evaluación"><input type="text" value={meta.conditions} onChange={e => setMeta({ ...meta, conditions: e.target.value })} placeholder="superficie, hora, clima, calentamiento…" /></Field>
-    </div><Field label="Protocolo" style={{ marginTop: 12 }}><textarea value={meta.protocol} onChange={e => setMeta({ ...meta, protocol: e.target.value })} /></Field></details></div>
+    <div className="row" style={{ gap: 10, alignItems: 'flex-end' }}><Field label="Fecha" required><input type="date" value={meta.date} onChange={e => setMeta({ ...meta, date: e.target.value })} /></Field>
+      <details className="te-more"><summary className="small">Dispositivo, condiciones y protocolo</summary><div className="inline-fields" style={{ marginTop: 10 }}>
+        <Field label="Dispositivo / método"><input type="text" value={meta.device} onChange={e => setMeta({ ...meta, device: e.target.value })} placeholder="p. ej. plataforma de contacto, fotocélulas" /></Field>
+        <Field label="Condiciones de evaluación"><input type="text" value={meta.conditions} onChange={e => setMeta({ ...meta, conditions: e.target.value })} placeholder="superficie, hora, clima, calentamiento…" /></Field>
+      </div><Field label="Protocolo" style={{ marginTop: 12 }}><textarea value={meta.protocol} onChange={e => setMeta({ ...meta, protocol: e.target.value })} /></Field></details></div>
+    {groups && <div className="te-chips"><span className="small muted">Rellenar:</span>{groups.map(g => { const n = Object.keys(vals).filter(pid => g.fields.some(f => filled(pid, f.key))).length; return <button key={g.key} type="button" className={'chip' + (grp === g.key ? ' on' : '') + (n ? ' done' : '')} onClick={() => setGrp(g.key)}>{g.label}{n ? ` · ${n}` : ''}</button>; })}</div>}
     {players.loading ? <Loading /> : !players.data?.length ? <Empty title="No hay jugadores en el primer equipo" /> :
-      <div className="table-wrap"><table className="t"><thead><tr><th>Jugador</th>{inFields.map(f => <th key={f.key}>{f.label}{f.unit ? ` (${f.unit})` : ''}</th>)}<th>Observaciones</th></tr></thead>
-        <tbody>{players.data.map(p => <tr key={p.id}><td><b>{p.full_name}</b></td>{inFields.map(f => <td key={f.key}><span className="cin"><input type="number" step={Math.pow(10, -f.decimals)} value={vals[p.id]?.[f.key] ?? ''} onChange={e => setVals(o => ({ ...o, [p.id]: { ...o[p.id], [f.key]: e.target.value } }))} style={{ maxWidth: 120 }} />{type.name === 'Movilidad' && angleMode(f.key) && <button type="button" className="btn sm ghost cam-in" title="Medir con foto" onClick={() => setAngle({ pid: p.id, key: f.key, mode: angleMode(f.key), title: `${f.label} · ${p.full_name}` })}>📷</button>}</span></td>)}
-          <td><input type="text" value={vals[p.id]?.__notes ?? ''} onChange={e => setVals(o => ({ ...o, [p.id]: { ...o[p.id], __notes: e.target.value } }))} /></td></tr>)}</tbody></table></div>}
+      <div className="table-wrap"><table className="t tr-grid"><thead><tr><th>Jugador</th>{cols.map(f => <th key={f.key}>{groups && grp !== '__otros' ? (f.key.endsWith('_d') ? 'Derecha' : 'Izquierda') : f.label}{f.unit ? ` (${f.unit})` : ''}</th>)}{!groups && <th>Observaciones</th>}</tr></thead>
+        <tbody>{players.data.map(p => <tr key={p.id}><td><b>{p.full_name}</b>{groups && type.fields.some(f => filled(p.id, f.key)) && <span className="tr-ok" title="Tiene datos">●</span>}</td>{cols.map(f => <td key={f.key}><span className="cin"><input type="number" inputMode="decimal" step={Math.pow(10, -f.decimals)} value={vals[p.id]?.[f.key] ?? ''} onChange={e => setVals(o => ({ ...o, [p.id]: { ...o[p.id], [f.key]: e.target.value } }))} style={{ maxWidth: 96 }} aria-label={`${f.label} · ${p.full_name}`} />
+          {type.name === 'Movilidad' && angleMode(f.key) && <button className="btn xs" title="Medir con foto o vídeo" onClick={() => setAngle({ pid: p.id, key: f.key, mode: angleMode(f.key), title: `${f.label} · ${p.full_name}` })}>📷</button>}</span></td>)}
+          {!groups && <td><input type="text" value={vals[p.id]?.__notes ?? ''} onChange={e => setVals(o => ({ ...o, [p.id]: { ...o[p.id], __notes: e.target.value } }))} /></td>}</tr>)}</tbody></table></div>}
+    {type.name === 'Y-Balance Test' && <p className="small muted" style={{ margin: 0 }}>La puntuación compuesta se calcula sola al guardar: (anterior + posteromedial + posterolateral) / (3 × longitud de la pierna) × 100.</p>}
+    {type.name === 'Perímetros' && <p className="small muted" style={{ margin: 0 }}>El índice cintura-cadera se calcula solo al guardar. Deja en blanco lo que no midas.</p>}
+    {type.name === RM_TEST && <p className="small muted" style={{ margin: 0 }}>1RM = peso / (1,0278 − 0,0278 × repeticiones) (Brzycki, 1993), entre 1 y 10 repeticiones.</p>}
     {isIFT(type) && <div className="alert info small"><span>ⓘ</span><div>Al guardar, la app calcula automáticamente el <b>VO₂máx estimado</b> de cada jugador. {VO2_NOTE} El peso usado es el registro de «Peso corporal» más cercano a la fecha del test.</div></div>}
     <ErrorBox error={err} />
-    <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={save}>Guardar resultados</button>
+    <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={save}>Guardar resultados{nFilled ? ` (${nFilled} jugador${nFilled > 1 ? 'es' : ''})` : ''}</button>
     {saved?.length > 0 && <VO2Saved rows={saved} onClose={() => setSaved(null)} />}
   </div>;
 }

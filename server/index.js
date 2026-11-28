@@ -19,7 +19,7 @@ function createApp() {
     // Cámara solo para la propia app (fotos de jugadores, grabación guiada de saltos)
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     // media-src blob: → abrir en el navegador los vídeos elegidos del dispositivo (análisis de saltos y sentadilla).
-    // 'wasm-unsafe-eval' → solo permite WebAssembly (conversor de vídeo y detección de puntos de movilidad), no eval de JavaScript.
+    // 'wasm-unsafe-eval' → solo permite WebAssembly (conversor de vídeo), no eval de JavaScript.
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'");
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
     next();
@@ -53,8 +53,11 @@ function createApp() {
   if (fs.existsSync(dist)) {
     // El service worker no se cachea para que las actualizaciones lleguen enseguida
     app.get('/sw.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.sendFile(path.join(dist, 'sw.js')); });
+    // Archivos con huella en el nombre (/assets): se pueden guardar en caché mucho tiempo.
+    // index.html nunca se guarda en caché: así, al actualizar la app en GitHub/Render, el móvil carga la versión nueva.
+    app.use('/assets', express.static(path.join(dist, 'assets'), { index: false, immutable: true, maxAge: '365d' }));
     app.use(express.static(dist, { index: false, maxAge: '1h' }));
-    app.get('/{*splat}', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+    app.get('/{*splat}', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(dist, 'index.html')); });
   } else {
     app.get('/', (req, res) => res.send('Interfaz no compilada. Ejecuta «npm run build».'));
   }

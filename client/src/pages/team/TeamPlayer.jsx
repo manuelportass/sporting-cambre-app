@@ -1,4 +1,5 @@
 import PhotoCapture from '../../components/PhotoCapture';
+import TestEntry from '../../components/TestEntry';
 import { useReadOnly } from '../../App';
 import { LVChart, LV_TEST } from '../../components/SquatLab';
 import { linfit, loadFor, PCTS } from '../../lib/bar';
@@ -33,7 +34,7 @@ export default function TeamPlayer() {
     {tab === 'wellness' && <WellnessTab id={id} />}
     {tab === 'registros' && <EntriesTab id={id} />}
     {tab === 'competicion' && <CompetitionTab data={s.data} />}
-    {tab === 'tests' && <TestsTab tests={s.data.tests} />}
+    {tab === 'tests' && <TestsTab tests={s.data.tests} player={p} ro={ro} reload={s.reload} />}
     {tab === 'lesiones' && !ro && <InjuriesTab data={s.data} />}
     {tab === 'general' && <GeneralTab data={s.data} reload={s.reload} />}
   </div>;
@@ -250,11 +251,16 @@ function InjuriesTab({ data }) {
   </div>;
 }
 
-function TestsTab({ tests }) {
+function TestsTab({ tests, player, ro, reload }) {
   const byType = useMemo(() => { const m = new Map(); for (const t of tests) { if (!m.has(t.name)) m.set(t.name, []); m.get(t.name).push(t); } return [...m.entries()]; }, [tests]);
-  if (!tests.length) return <Empty title="Sin tests registrados">Regístralos en <Link to="/primer-equipo/tests">Tests físicos</Link>.</Empty>;
+  const [entry, setEntry] = useState(false);
+  const types = useApi(entry ? '/team/test-types' : null);
+  const add = !ro && <div className="row"><button className="btn primary" onClick={() => setEntry(true)}>+ Registrar test</button><span className="small muted">Se guarda en sus tests y, si está lesionado, también en la evolución de su lesión.</span></div>;
+  const modal = entry && types.data && <TestEntry types={types.data} player={{ id: player.id, name: player.full_name }} onClose={() => setEntry(false)} onSaved={reload} />;
+  if (!tests.length) return <div className="stack">{add}<Empty title="Sin tests registrados">Registra el primero aquí o en <Link to="/primer-equipo/tests">Tests físicos</Link>.</Empty>{modal}</div>;
   const ift = tests.filter(t => t.name === IFT);
   return <div className="stack">
+    {add}{modal}
     <LsiCard tests={tests} byType={byType} />
     {ift.length > 0 && <VO2Card list={ift} />}
     {tests.some(t => t.name === LV_TEST) && <LVCard list={tests.filter(t => t.name === LV_TEST)} />}

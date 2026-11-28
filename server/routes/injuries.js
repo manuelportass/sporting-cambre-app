@@ -178,7 +178,9 @@ r.get('/:id', h((req, res) => {
   const files = db.prepare("SELECT id, original_name, mime, size, uploaded_at FROM files WHERE owner_type='injury' AND owner_id=? ORDER BY id DESC").all(i.id);
   const others = db.prepare("SELECT id, injury_date, zone, diagnosis, status FROM injuries WHERE player_id=? AND id!=? ORDER BY injury_date DESC").all(i.player_id, i.id);
   const pain = db.prepare('SELECT id, date, eva, notes, created_at FROM injury_pain WHERE injury_id=? ORDER BY date DESC, id DESC').all(i.id);
-  const tests = db.prepare('SELECT * FROM injury_tests WHERE injury_id=? ORDER BY date DESC, id DESC').all(i.id).map(t => ({ ...t, data: JSON.parse(t.data) }));
+  // Tests propios de la lesión (fuerza y los antiguos sin lado) + los del jugador en el periodo de la lesión (vinculados)
+  const tests = [...db.prepare('SELECT * FROM injury_tests WHERE injury_id=? ORDER BY date DESC, id DESC').all(i.id).map(t => ({ ...t, data: JSON.parse(t.data), source: 'injury' })),
+    ...require('../lib/injtests').teamTests(db, i)].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   res.json({
     ...decorate(i), player: { ...core.playerRow(p), private: priv, age: age(priv.birth_date) },
     entries, history, files, otherInjuries: others, pain, tests,
