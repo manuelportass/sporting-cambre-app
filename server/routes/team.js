@@ -228,22 +228,6 @@ r.get('/wellness-rolling', h((req, res) => {
   }
   res.json(out);
 }));
-// Evolución individual: puntuación de cada día + media móvil de 28 días y zona óptima (media ± 1 desviación típica)
-r.get('/wellness-history', h((req, res) => {
-  const pid = Number(req.query.player_id); if (!pid) throw bad('Falta el jugador.');
-  const to = reqDate(req.query.to), weeks = Math.min(52, Math.max(4, Number(req.query.weeks) || 8));
-  const from = L.addDays(to, -(weeks * 7 - 1));
-  const m = wellTotals(L.addDays(from, -28), to, pid).get(pid) || new Map();
-  const series = [];
-  for (let d = from; d <= to; d = L.addDays(d, 1)) {
-    const st = rollStats(m, d), ok = st.n >= W_MIN && st.sd != null, score = m.get(d) ?? null;
-    const z = ok && score != null && st.sd > 0 ? (score - st.mean) / st.sd : null;
-    series.push({ date: d, score, mean: ok ? r1(st.mean) : null, lo: ok ? r1(Math.max(0, st.mean - st.sd)) : null, hi: ok ? r1(Math.min(100, st.mean + st.sd)) : null,
-      n: st.n, z: z == null ? null : Math.round(z * 100) / 100, zone: score == null ? null : ok ? dayZone(z ?? 0) : 'gris' });
-  }
-  const p = db.prepare('SELECT first_name, last_name FROM players WHERE id=?').get(pid);
-  res.json({ player: p ? fullName(p) : '', min: W_MIN, series });
-}));
 // Zonas orientativas de la relación semana / 4 semanas
 function wellZone(r) { return r == null ? 'gris' : r >= 0.95 ? 'verde' : r >= 0.9 ? 'amarillo' : r >= 0.8 ? 'naranja' : 'rojo'; }
 r.post('/wellness/:id/void', h((req, res) => {

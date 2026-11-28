@@ -1253,17 +1253,6 @@ ul.refs li { margin: 4px 0; }
 .wr-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .ck-mm-team strong { font: 700 14px var(--head); color: inherit; }
 
-/* Wellness: hoy frente a la media de 4 semanas y gráfica individual */
+/* Wellness: hoy frente a la media de 4 semanas */
 .ck-diff { justify-self: center; display: flex; flex-direction: column; align-items: center; line-height: 1.05; font: 700 15px var(--head); color: #fff; background: var(--c); border-radius: 8px; padding: 4px 8px; min-width: 50px; }
 .ck-diff small { font: 600 10px var(--body, inherit); opacity: .9; }
-.ck-who-btn { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
-.ck-who-btn:hover > span:nth-child(2) { color: var(--accent); text-decoration: underline; }
-.ck-chart-ic { font-size: 13px; opacity: .55; flex: none; }
-.ck-tag-btn { cursor: pointer; border: 0; font: inherit; }
-.wc-kpi { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
-.wc-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.wc-leg span { display: inline-flex; align-items: center; gap: 6px; }
-.wc-leg i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-.wc-leg i.band { width: 18px; height: 11px; border-radius: 3px; background: rgba(46,158,79,.18); }
-.wc-leg i.line { width: 18px; height: 3px; border-radius: 2px; background: #2e9e4f; }
-.wc-tip { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }

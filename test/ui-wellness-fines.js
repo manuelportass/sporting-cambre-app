@@ -49,16 +49,6 @@ const log = (...a) => console.log(...a);
   log('Hoy vs 4 sem. →', r0.diff, 'puntos ·', r0.z, 'DT · zona', r0.dayZone, '| independiente:', (r0.today - a28).toFixed(1), 'puntos ·', ((r0.today - a28) / sd).toFixed(2), 'DT');
   if (Math.abs(r0.today - a28 - r0.diff) > 0.11 || Math.abs((r0.today - a28) / sd - r0.z) > 0.011) errs.push('Comparación hoy vs 4 sem. no coincide');
   await shot('01-wellness-media-movil');
-  // Gráfica individual del jugador con la bajada más fuerte
-  const worst = [...roll].sort((a, b) => (a.z ?? 9) - (b.z ?? 9))[0];
-  const hist = await api(`/team/wellness-history?player_id=${worst.player_id}&to=${d}&weeks=8`);
-  const lastH = hist.series[hist.series.length - 1];
-  log('Gráfica:', hist.player, '· hoy', lastH.score, '% · media', lastH.mean, '· zona óptima', lastH.lo, '–', lastH.hi, '· puntos por zona:', JSON.stringify(hist.series.filter(x => x.score != null).reduce((o, x) => (o[x.zone] = (o[x.zone] || 0) + 1, o), {})));
-  await p.locator(`.ck-who-btn:has-text("${hist.player}")`).click(); await p.waitForSelector('.recharts-surface'); await p.waitForTimeout(900);
-  await shot('05-grafica-wellness', false);
-  await p.locator('.modal .seg button:text-is("12 sem.")').click(); await p.waitForTimeout(900); await shot('06-grafica-wellness-12sem', false);
-  await p.locator('.recharts-scatter-symbol').last().hover().catch(() => {}); await p.waitForTimeout(400); await shot('07-grafica-detalle-dia', false);
-  await p.keyboard.press('Escape'); await p.click('.modal button[aria-label="Cerrar"], .modal .x').catch(() => {});
   // 2) Multas: en la prueba se adelanta el inicio de las multas de wellness para ver ejemplos (en la app real empiezan mañana)
   await api('/settings/fines', { method: 'PUT', body: JSON.stringify({ value: { ...fines0, wellness: { ...fines0.wellness, startDate: '2026-11-17' } } }) });
   await p.click('nav >> text=Primer equipo'); await p.click('.tile:has-text("Multas")'); await p.waitForSelector('.fine-rule');
