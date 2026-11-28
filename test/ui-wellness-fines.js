@@ -23,7 +23,7 @@ const log = (...a) => console.log(...a);
     // cuentas de jugador de prueba (las multas solo se aplican a jugadores con cuenta en la app)
     pl.forEach(x => { if (!db.prepare('SELECT 1 FROM users WHERE player_id=?').get(x.id)) db.prepare("INSERT INTO users(username_key,display_name,pin_hash,role,player_id,active,created_at) VALUES (?,?,?,'player',?,1,'2026-11-01 00:00:00')").run('prueba ' + x.id, 'Prueba ' + x.id, 'x', x.id); });
     let n = 0, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    pl.forEach((x, i) => { for (let k = 34; k >= 0; k--) { if (rnd() < 0.15) continue; const d = iso(Date.now() - k * 864e5);
+    pl.forEach((x, i) => { for (let k = 69; k >= 0; k--) { if (rnd() < 0.15) continue; const d = iso(Date.now() - k * 864e5);
       const drop = i === 0 && k < 7 ? 1.6 : i === 1 && k < 7 ? 0.8 : 0; // dos jugadores peor la última semana
       const sc = Object.fromEntries(keys.map(key => [key, Math.max(1, Math.min(5, Math.round(3.8 + rnd() * 1.2 - drop)))]));
       const hh = 8 + Math.floor(rnd() * 8); // entre las 8 y las 15 (UTC) → algunas tarde
@@ -37,14 +37,28 @@ const log = (...a) => console.log(...a);
   await p.waitForTimeout(800);
   const roll = await api('/team/wellness-rolling?date=' + new Date().toISOString().slice(0, 10)); log('Jugadores con media móvil:', roll.length, 'ejemplo:', JSON.stringify(roll[0]));
   // comprobación independiente de un jugador: media de 28 días calculada desde /team/wellness
-  const d = new Date().toISOString().slice(0, 10), f28 = new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 10), f7 = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const d = new Date().toISOString().slice(0, 10), f28 = new Date(Date.now() - 28 * 864e5).toISOString().slice(0, 10), f7 = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
   const all = await api(`/team/wellness?from=${f28}&to=${d}&player_id=${roll[0].player_id}`);
   const by = new Map(); for (const w of [...all].reverse()) if (w.summary.total != null) by.set(w.date, w.summary.total);
   const v = [...by.entries()], m = a => a.reduce((x, y) => x + y, 0) / a.length;
-  const a28 = m(v.map(x => x[1])), a7 = m(v.filter(x => x[0] >= f7).map(x => x[1]));
+  const prev = v.filter(x => x[0] < d), a28 = m(prev.map(x => x[1])), a7 = m(v.filter(x => x[0] >= f7).map(x => x[1])); // referencia: 28 días previos (sin hoy)
   log('Comprobación independiente → 4 sem.', a28.toFixed(1), '· semana', a7.toFixed(1), '· relación', (a7 / a28).toFixed(2));
   if (Math.abs(a28 - roll[0].avg28) > 0.11 || Math.abs(a7 / a28 - roll[0].ratio) > 0.011) errs.push('Media móvil no coincide');
+  // Columna «Hoy vs 4 sem.»: hoy − media de 28 días, y z = diferencia / desviación típica de esos días
+  const r0 = roll[0], sd = Math.sqrt(prev.map(x => x[1]).reduce((a, x) => a + (x - a28) ** 2, 0) / (prev.length - 1));
+  log('Hoy vs 4 sem. →', r0.diff, 'puntos ·', r0.z, 'DT · zona', r0.dayZone, '| independiente:', (r0.today - a28).toFixed(1), 'puntos ·', ((r0.today - a28) / sd).toFixed(2), 'DT');
+  if (Math.abs(r0.today - a28 - r0.diff) > 0.11 || Math.abs((r0.today - a28) / sd - r0.z) > 0.011) errs.push('Comparación hoy vs 4 sem. no coincide');
   await shot('01-wellness-media-movil');
+  // Gráfica individual del jugador con la bajada más fuerte
+  const worst = [...roll].sort((a, b) => (a.z ?? 9) - (b.z ?? 9))[0];
+  const hist = await api(`/team/wellness-history?player_id=${worst.player_id}&to=${d}&weeks=8`);
+  const lastH = hist.series[hist.series.length - 1];
+  log('Gráfica:', hist.player, '· hoy', lastH.score, '% · media', lastH.mean, '· zona óptima', lastH.lo, '–', lastH.hi, '· puntos por zona:', JSON.stringify(hist.series.filter(x => x.score != null).reduce((o, x) => (o[x.zone] = (o[x.zone] || 0) + 1, o), {})));
+  await p.locator(`.ck-who-btn:has-text("${hist.player}")`).click(); await p.waitForSelector('.recharts-surface'); await p.waitForTimeout(900);
+  await shot('05-grafica-wellness', false);
+  await p.locator('.modal .seg button:text-is("12 sem.")').click(); await p.waitForTimeout(900); await shot('06-grafica-wellness-12sem', false);
+  await p.locator('.recharts-scatter-symbol').last().hover().catch(() => {}); await p.waitForTimeout(400); await shot('07-grafica-detalle-dia', false);
+  await p.keyboard.press('Escape'); await p.click('.modal button[aria-label="Cerrar"], .modal .x').catch(() => {});
   // 2) Multas: en la prueba se adelanta el inicio de las multas de wellness para ver ejemplos (en la app real empiezan mañana)
   await api('/settings/fines', { method: 'PUT', body: JSON.stringify({ value: { ...fines0, wellness: { ...fines0.wellness, startDate: '2026-11-17' } } }) });
   await p.click('nav >> text=Primer equipo'); await p.click('.tile:has-text("Multas")'); await p.waitForSelector('.fine-rule');

@@ -182,30 +182,67 @@ r.get('/wellness', h((req, res) => {
   }));
 }));
 // Media móvil del wellness de cada jugador (como la carga aguda:crónica, pero con el wellness):
-// semana = media de los días con respuesta de los últimos 7 días; 4 semanas = media de los últimos 28 días.
-// Relación = semana / 4 semanas (1,00 = igual que lo habitual; < 1 = peor estado que su media).
-r.get('/wellness-rolling', h((req, res) => {
-  const date = reqDate(req.query.date);
+// semana = media de los días con respuesta de los últimos 7 días (incluido hoy);
+// 4 semanas = media de los 28 días anteriores a hoy. Relación = semana / 4 semanas (1,00 = igual que lo habitual).
+// Hoy frente a 4 semanas: diferencia en puntos y en desviaciones típicas (z) de esos 28 días.
+const W_MIN = 8; // respuestas mínimas en 28 días para que la media y la dispersión sean fiables
+const r1 = x => Math.round(x * 10) / 10;
+function wellTotals(from, to, playerId) {
   const cfg = settings().wellness;
-  const from28 = L.addDays(date, -27), from7 = L.addDays(date, -6);
-  const rows = db.prepare("SELECT player_id, date, scores FROM wellness_entries WHERE status='valido' AND date BETWEEN ? AND ? ORDER BY date").all(from28, date);
+  let sql = "SELECT player_id, date, scores FROM wellness_entries WHERE status='valido' AND date BETWEEN ? AND ?";
+  const args = [from, to];
+  if (playerId) { sql += ' AND player_id=?'; args.push(playerId); }
   const by = new Map();
-  for (const w of rows) {
+  for (const w of db.prepare(sql + ' ORDER BY date, id').all(...args)) {
     const t = L.wellnessSummary(JSON.parse(w.scores), cfg).total;
     if (t == null) continue;
     if (!by.has(w.player_id)) by.set(w.player_id, new Map());
-    by.get(w.player_id).set(w.date, t); // una respuesta válida por día (la última)
+    by.get(w.player_id).set(w.date, t); // una puntuación por día (la última respuesta válida)
   }
-  const mean = a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null);
+  return by;
+}
+// Referencia de un día: media y desviación típica de sus puntuaciones de los 28 días ANTERIORES (sin contar ese día),
+// para que un día malo no «arrastre» su propia referencia
+function rollStats(m, date) {
+  const from = L.addDays(date, -28), v = [...m.entries()].filter(([d]) => d >= from && d < date).map(([, t]) => t);
+  if (!v.length) return { n: 0, mean: null, sd: null };
+  const mean = v.reduce((a, b) => a + b, 0) / v.length;
+  const sd = v.length > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1)) : null;
+  return { n: v.length, mean, sd };
+}
+// Zona del día frente a su media: solo se colorean las bajadas (una puntuación más alta que su media es buena señal)
+function dayZone(z) { return z == null ? 'gris' : z >= -0.5 ? 'verde' : z >= -1 ? 'amarillo' : z >= -2 ? 'naranja' : 'rojo'; }
+r.get('/wellness-rolling', h((req, res) => {
+  const date = reqDate(req.query.date);
+  const from7 = L.addDays(date, -6);
   const out = [];
-  for (const [player_id, m] of by) {
-    const all = [...m.entries()], d7 = all.filter(([d]) => d >= from7).map(([, t]) => t), d28 = all.map(([, t]) => t);
-    const avg7 = mean(d7), avg28 = mean(d28);
-    // La media de 4 semanas solo es fiable con suficientes respuestas (al menos 8 días)
-    const ratio = avg7 != null && avg28 && d28.length >= 8 ? Math.round(avg7 / avg28 * 100) / 100 : null;
-    out.push({ player_id, today: m.get(date) ?? null, avg7, avg28, n7: d7.length, n28: d28.length, ratio, zone: wellZone(ratio) });
+  for (const [player_id, m] of wellTotals(L.addDays(date, -28), date)) {
+    const st = rollStats(m, date), d7 = [...m.entries()].filter(([d]) => d >= from7).map(([, t]) => t);
+    const avg7 = d7.length ? d7.reduce((a, b) => a + b, 0) / d7.length : null, ok = st.n >= W_MIN;
+    const ratio = avg7 != null && st.mean && ok ? Math.round(avg7 / st.mean * 100) / 100 : null;
+    const today = m.get(date) ?? null;
+    const diff = today != null && st.mean != null ? r1(today - st.mean) : null;
+    const z = ok && diff != null && st.sd > 0 ? Math.round(diff / st.sd * 100) / 100 : null;
+    out.push({ player_id, today, avg7: avg7 == null ? null : r1(avg7), avg28: st.mean == null ? null : r1(st.mean), sd28: st.sd == null ? null : r1(st.sd),
+      n7: d7.length, n28: st.n, ratio, zone: wellZone(ratio), diff, z, dayZone: ok ? dayZone(z ?? 0) : 'gris' });
   }
   res.json(out);
+}));
+// Evolución individual: puntuación de cada día + media móvil de 28 días y zona óptima (media ± 1 desviación típica)
+r.get('/wellness-history', h((req, res) => {
+  const pid = Number(req.query.player_id); if (!pid) throw bad('Falta el jugador.');
+  const to = reqDate(req.query.to), weeks = Math.min(52, Math.max(4, Number(req.query.weeks) || 8));
+  const from = L.addDays(to, -(weeks * 7 - 1));
+  const m = wellTotals(L.addDays(from, -28), to, pid).get(pid) || new Map();
+  const series = [];
+  for (let d = from; d <= to; d = L.addDays(d, 1)) {
+    const st = rollStats(m, d), ok = st.n >= W_MIN && st.sd != null, score = m.get(d) ?? null;
+    const z = ok && score != null && st.sd > 0 ? (score - st.mean) / st.sd : null;
+    series.push({ date: d, score, mean: ok ? r1(st.mean) : null, lo: ok ? r1(Math.max(0, st.mean - st.sd)) : null, hi: ok ? r1(Math.min(100, st.mean + st.sd)) : null,
+      n: st.n, z: z == null ? null : Math.round(z * 100) / 100, zone: score == null ? null : ok ? dayZone(z ?? 0) : 'gris' });
+  }
+  const p = db.prepare('SELECT first_name, last_name FROM players WHERE id=?').get(pid);
+  res.json({ player: p ? fullName(p) : '', min: W_MIN, series });
 }));
 // Zonas orientativas de la relación semana / 4 semanas
 function wellZone(r) { return r == null ? 'gris' : r >= 0.95 ? 'verde' : r >= 0.9 ? 'amarillo' : r >= 0.8 ? 'naranja' : 'rojo'; }

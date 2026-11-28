@@ -1,7 +1,7 @@
 // Primer equipo · Wellness diario y RPE de cada sesión: resumen visual de las respuestas de los jugadores
 import React, { useMemo, useState } from 'react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid } from 'recharts';
-import { Avatar, Empty, ErrorBox, Loading, PageHead, Seg, useApi } from '../../components/ui';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, ComposedChart, Area, Line, Scatter, ReferenceLine } from 'recharts';
+import { Avatar, Empty, ErrorBox, Loading, Modal, PageHead, Seg, useApi } from '../../components/ui';
 import { AcuteChronicChart, AcwrChart } from '../../components/charts';
 import { addDays, fmtDate, fmtNum, todayISO } from '../../lib/format';
 
@@ -23,6 +23,7 @@ export function TeamWellness() {
   const players = useApi('/players?category=senior');
   const st = useApi('/settings');
   const roll = useApi(`/team/wellness-rolling?date=${date}`);
+  const [chart, setChart] = useState(null); // jugador cuya gráfica individual se muestra
   const rollBy = new Map((roll.data || []).map(x => [x.player_id, x]));
   const items = st.data?.wellness.items || [];
   const day = (w.data || []).filter(x => x.date === date);
@@ -53,24 +54,71 @@ export function TeamWellness() {
         </BarChart></ResponsiveContainer></div>
     </div>
     <div className="card" style={{ marginTop: 14 }}><div className="row between"><h3 style={{ margin: 0 }}>Jugadores</h3><span className="small muted">De peor a mejor estado · cada cuadro es un ítem</span></div>
-      <p className="small muted" style={{ margin: '4px 0 0' }}><b>Hoy</b>: wellness del día. <b>4 sem.</b>: media móvil de los últimos 28 días. <b>7 d / 28 d</b>: media de la última semana entre la de 4 semanas (como la carga aguda:crónica). 1,00 = igual que su media; por debajo de 1 = peor estado que lo habitual.
-        <span className="wr-leg"><i style={{ background: WZ.verde }} /> ≥ 0,95 <i style={{ background: WZ.amarillo }} /> 0,90–0,94 <i style={{ background: WZ.naranja }} /> 0,80–0,89 <i style={{ background: WZ.rojo }} /> &lt; 0,80</span></p>
+      <p className="small muted" style={{ margin: '4px 0 0' }}><b>Hoy</b>: wellness del día. <b>4 sem.</b>: media móvil de los 28 días anteriores (su referencia habitual; no incluye hoy). <b>7 d / 28 d</b>: media de la última semana entre la de 4 semanas (como la carga aguda:crónica). 1,00 = igual que su media; por debajo de 1 = peor estado que lo habitual.
+        <span className="wr-leg"><i style={{ background: WZ.verde }} /> ≥ 0,95 <i style={{ background: WZ.amarillo }} /> 0,90–0,94 <i style={{ background: WZ.naranja }} /> 0,80–0,89 <i style={{ background: WZ.rojo }} /> &lt; 0,80</span>
+        <br /><b>Hoy vs 4 sem.</b>: puntos de diferencia entre hoy y su media de 4 semanas; el color depende de cuánto se aleja según su variabilidad habitual (desviación típica, DT, de esos 28 días).
+        <span className="wr-leg"><i style={{ background: WZ.verde }} /> en su media o por encima <i style={{ background: WZ.amarillo }} /> 0,5–1 DT por debajo <i style={{ background: WZ.naranja }} /> 1–2 DT por debajo <i style={{ background: WZ.rojo }} /> más de 2 DT por debajo</span>
+        <br />Toca un jugador para ver su gráfica.</p>
       {!answered.length ? <Empty title="Nadie ha respondido todavía este día" /> :
         <div className="ck-wlist">
-          <div className="ck-whead"><span /><span>Hoy</span><span>4 sem.</span><span>7 d / 28 d</span>{items.map(it => <span key={it.key} title={it.label}>{SHORT[it.key] || it.label.slice(0, 7)}</span>)}</div>
+          <div className="ck-whead"><span /><span>Hoy</span><span>4 sem.</span><span>Hoy vs 4 sem.</span><span>7 d / 28 d</span>{items.map(it => <span key={it.key} title={it.label}>{SHORT[it.key] || it.label.slice(0, 7)}</span>)}</div>
           {answered.map(({ p, e }) => <div key={p.id} className="ck-wrow">
-            <span className="ck-who"><Avatar name={p.full_name} fileId={p.photo_file_id} /><span>{p.full_name}</span></span>
+            <button type="button" className="ck-who ck-who-btn" onClick={() => setChart(p)} title="Ver su gráfica de wellness"><Avatar name={p.full_name} fileId={p.photo_file_id} /><span>{p.full_name}</span><span className="ck-chart-ic" aria-hidden="true">📈</span></button>
             <b className="ck-tot" style={{ background: PCT(e.summary.total) }}>{e.summary.total ?? '—'}</b>
             {(() => { const r = rollBy.get(p.id); return <>
               <span className="ck-mm" title={r ? `Media de ${r.n28} días con respuesta en las últimas 4 semanas` : ''} style={{ color: PCT(r?.avg28) }}>{r?.avg28 != null ? `${Math.round(r.avg28)} %` : '—'}</span>
+              <span className="ck-diff" style={{ '--c': WZ[r?.dayZone || 'gris'] }} title={r?.diff != null ? `Hoy ${r.today} % · media de 4 semanas ${Math.round(r.avg28)} %${r.z != null ? ` · ${fmtNum(r.z, 1)} DT` : ''}` : ''}>{r?.diff != null ? `${r.diff > 0 ? '+' : r.diff < 0 ? '−' : ''}${fmtNum(Math.abs(r.diff), 0)}` : '—'}{r?.z != null && <small>{fmtNum(r.z, 1)} DT</small>}</span>
               <span className="ck-ratio" title={r?.ratio != null ? `Última semana ${Math.round(r.avg7)} % (${r.n7} días) · 4 semanas ${Math.round(r.avg28)} % (${r.n28} días)` : 'Hacen falta al menos 8 respuestas en 4 semanas'} style={{ '--c': WZ[r?.zone || 'gris'] }}>{r?.ratio != null ? <>{r.ratio >= 1 ? '▲' : '▼'} {fmtNum(r.ratio, 2)}</> : '—'}</span></>; })()}
             {items.map(it => { const x = e.summary.items.find(i => i.key === it.key); return <span key={it.key} className="ck-cell" title={`${it.label}: ${x?.value ?? '—'}${x?.value != null ? ` (${it.anchors?.[x.value - (st.data.wellness.min || 1)] || ''})` : ''}`} style={{ background: PCT(x?.pct) }}>{x?.value ?? ''}</span>; })}
             {e.notes && <span className="ck-note">💬 {e.notes}</span>}
           </div>)}
         </div>}
-      {missing.length > 0 && <div className="ck-miss"><span className="small"><b>Sin responder ({missing.length}):</b></span> {missing.map(({ p }) => <span key={p.id} className="tag">{p.full_name}</span>)}</div>}
+      {missing.length > 0 && <div className="ck-miss"><span className="small"><b>Sin responder ({missing.length}):</b></span> {missing.map(({ p }) => <button key={p.id} type="button" className="tag ck-tag-btn" onClick={() => setChart(p)} title="Ver su gráfica">{p.full_name}</button>)}</div>}
     </div>
+    {chart && <WellnessChart player={chart} to={date} onClose={() => setChart(null)} />}
   </div>;
+}
+
+// Gráfica individual del wellness: puntuación de cada día (puntos), media móvil de 28 días (línea)
+// y zona óptima = media ± 1 desviación típica de sus últimos 28 días (banda verde)
+function WellnessChart({ player, to, onClose }) {
+  const [weeks, setWeeks] = useState(8);
+  const h = useApi(`/team/wellness-history?player_id=${player.id}&to=${to}&weeks=${weeks}`);
+  const data = (h.data?.series || []).map(x => ({ ...x, band: x.lo != null ? [x.lo, x.hi] : null }));
+  const pts = data.filter(x => x.score != null), last = [...data].reverse().find(x => x.mean != null);
+  const cnt = z => pts.filter(x => x.zone === z).length;
+  const Dot = ({ cx, cy, payload }) => cx == null || cy == null ? null : <circle cx={cx} cy={cy} r={payload.date === to ? 7 : 5} fill={WZ[payload.zone || 'gris']} stroke={payload.date === to ? '#111511' : '#fff'} strokeWidth={payload.date === to ? 2.5 : 1.5} />;
+  const Tip = ({ active, payload }) => { if (!active || !payload?.length) return null; const x = payload[0].payload; return <div className="wc-tip"><b style={{ textTransform: 'capitalize' }}>{wd(x.date)}</b>
+    <div>Wellness: <b>{x.score != null ? `${x.score} %` : 'sin respuesta'}</b></div>
+    {x.mean != null ? <><div>Media de los 28 días previos: {fmtNum(x.mean, 0)} %</div><div>Zona óptima: {fmtNum(x.lo, 0)}–{fmtNum(x.hi, 0)} %</div>{x.z != null && x.score != null && <div>{x.z >= 0 ? '+' : '−'}{fmtNum(Math.abs(x.z), 1)} DT respecto a su media</div>}</>
+      : <div className="muted">Media aún no fiable ({x.n} respuestas en 28 días; mínimo {h.data.min})</div>}</div>; };
+  return <Modal wide title={`Wellness · ${player.full_name}`} onClose={onClose}>
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div className="wc-kpi">{last ? <><span>Media móvil (28 días previos): <b>{fmtNum(last.mean, 0)} %</b></span><span>Zona óptima: <b>{fmtNum(last.lo, 0)}–{fmtNum(last.hi, 0)} %</b></span></> : <span className="muted">Sin datos suficientes para la media móvil</span>}</div>
+        <Seg value={weeks} onChange={setWeeks} options={[{ value: 4, label: '4 sem.' }, { value: 8, label: '8 sem.' }, { value: 12, label: '12 sem.' }, { value: 24, label: '24 sem.' }]} />
+      </div>
+      {h.error ? <ErrorBox error={h.error} retry={h.reload} /> : !h.data ? <Loading /> : !pts.length ? <Empty title="Sin respuestas de wellness en este periodo" /> : <>
+        <ResponsiveContainer width="100%" height={340}><ComposedChart data={data} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+          <CartesianGrid stroke="#ecede8" vertical={false} />
+          <XAxis dataKey="date" tickFormatter={d => fmtDate(d, { day: 'numeric', month: 'numeric' })} stroke="#9a9b95" fontSize={11} tickLine={false} minTickGap={18} />
+          <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} stroke="#9a9b95" fontSize={11} tickLine={false} unit=" %" width={52} />
+          <Tooltip content={<Tip />} />
+          <Area dataKey="band" stroke="none" fill="#2e9e4f" fillOpacity={0.14} isAnimationActive={false} connectNulls={false} name="Zona óptima" />
+          <Line dataKey="mean" stroke="#2e9e4f" strokeWidth={2} dot={false} isAnimationActive={false} connectNulls={false} name="Media 28 días" />
+          <ReferenceLine x={to} stroke="#111511" strokeDasharray="3 3" />
+          <Scatter dataKey="score" shape={<Dot />} isAnimationActive={false} name="Wellness del día" />
+        </ComposedChart></ResponsiveContainer>
+        <div className="wc-leg small">
+          <span><i className="band" /> Zona óptima (media ± 1 DT de los 28 días anteriores)</span><span><i className="line" /> Media móvil (28 días previos)</span>
+          <span><i style={{ background: WZ.verde }} /> En su media o por encima ({cnt('verde')})</span><span><i style={{ background: WZ.amarillo }} /> 0,5–1 DT por debajo ({cnt('amarillo')})</span>
+          <span><i style={{ background: WZ.naranja }} /> 1–2 DT por debajo ({cnt('naranja')})</span><span><i style={{ background: WZ.rojo }} /> Más de 2 DT por debajo ({cnt('rojo')})</span>
+          {cnt('gris') > 0 && <span><i style={{ background: WZ.gris }} /> Sin media fiable aún ({cnt('gris')})</span>}
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>Cada punto es el wellness de un día; el punto con borde negro es el día seleccionado. La zona óptima se calcula cada día con sus propias respuestas de los 28 días anteriores (hacen falta al menos {h.data.min}). Orientativo: ayuda a detectar días fuera de lo habitual para este jugador.</p>
+      </>}
+    </div>
+  </Modal>;
 }
 
 // ---------------- RPE ----------------
