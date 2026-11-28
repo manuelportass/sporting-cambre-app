@@ -96,6 +96,15 @@ async function tick(now = madridNow()) {
       db.prepare("INSERT INTO push_log(kind,date,user_id,sent) VALUES ('multa',?,NULL,?)").run(fd, sent);
       out.push({ kind: 'multa', users, sent });
     }
+    // Último aviso del wellness: 1 hora antes del límite (13:00 por defecto) los días con multa de wellness
+    const wd = F.reminderDueW();
+    if (wd && !db.prepare("SELECT 1 FROM push_log WHERE kind='multa_wellness' AND date=? AND user_id IS NULL").get(wd)) {
+      const w = F.cfgW(s); let sent = 0, users = 0;
+      const msg = { title: 'Te queda 1 hora para el wellness', body: `Rellena el wellness de hoy antes de las ${w.deadline} o tendrás una multa de ${String(w.amount).replace('.', ',')} €.`, url: MSG.wellness.url };
+      for (const u of F.reminderTargetsW(wd)) { users++; sent += await sendToUser(u.user_id, { ...msg, tag: `multa-wellness-${wd}` }); }
+      db.prepare("INSERT INTO push_log(kind,date,user_id,sent) VALUES ('multa_wellness',?,NULL,?)").run(wd, sent);
+      out.push({ kind: 'multa_wellness', users, sent });
+    }
     F.settle();
   } catch (e) { console.error('Multas', e); }
   for (const kind of ['wellness', 'rpe', 'eva']) {

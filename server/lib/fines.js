@@ -3,7 +3,9 @@
 // Regla: los días de entrenamiento colectivo se envía el aviso de RPE a la hora configurada (Configuración → Avisos).
 // Si pasadas 24 h desde ese aviso el jugador no ha registrado el RPE de ese día → multa (2 € por defecto).
 // 23 h después del aviso se envía un último recordatorio («tienes 1 hora»).
-// Las multas se generan de forma idempotente (una por jugador y día) al consultar el apartado y cada minuto en el servidor.
+// WELLNESS: los días de entrenamiento (martes, jueves y viernes por defecto) el wellness del día debe registrarse
+// antes de las 14:00 (hora de Madrid). A las 13:00 se avisa a quien no lo ha hecho; a las 14:00, multa.
+// Las multas se generan de forma idempotente (una por jugador, día y tipo) al consultar el apartado y cada minuto en el servidor.
 const { db, settings, audit } = require('../db');
 const { isoWeekday } = require('./util');
 
@@ -35,6 +37,22 @@ function cfg(s = settings()) {
   return { ...f, fineHours, reminderHours, rpeTime: s.notifications?.rpe?.time || '22:00' };
 }
 
+// Ajustes de las multas de wellness (Multas → Ajustes)
+const W_DEF = { enabled: true, startDate: null, days: [2, 4, 5], deadline: '14:00', reminder: true, reminderTime: '13:00', amount: 2, amountLate: 2 };
+function cfgW(s = settings()) {
+  const w = { ...W_DEF, ...(s.fines?.wellness || {}) };
+  return { ...w, enabled: !!(w.enabled && w.startDate), days: Array.isArray(w.days) ? w.days : W_DEF.days };
+}
+// Día con multa de wellness: día de la semana configurado y que no sea día de partido
+function isWellnessDay(date, w = cfgW()) {
+  if (!w.days.includes(isoWeekday(date))) return false;
+  if (db.prepare('SELECT 1 FROM matches WHERE date=?').get(date)) return false;
+  if (db.prepare("SELECT 1 FROM team_sessions WHERE date=? AND session_type='Partido'").get(date)) return false;
+  return true;
+}
+// Primer registro de wellness de ese día (aunque luego se haya corregido)
+const firstWellness = (pid, date) => db.prepare('SELECT MIN(created_at) AS at FROM wellness_entries WHERE player_id=? AND date=?').get(pid, date).at;
+
 // Día de entrenamiento: hay sesión programada (no partido) o es día colectivo habitual sin partido ese día
 function isTrainingDay(date, s = settings()) {
   if (db.prepare('SELECT 1 FROM matches WHERE date=?').get(date)) return false; // día de partido
@@ -60,9 +78,9 @@ const firstRpe = (pid, date) => db.prepare(`SELECT MIN(created_at) AS at FROM lo
 // Genera las multas vencidas. Devuelve cuántas se han creado.
 function settle(now = new Date()) {
   const s = settings(), c = cfg(s);
-  if (!c.enabled || !c.startDate) return 0;
+  let created = settleWellness(now, s);
+  if (!c.enabled || !c.startDate) return created;
   const today = madridParts(now).date;
-  let created = 0;
   for (let d = c.startDate; d <= today; d = addDays(d, 1)) {
     if (!isTrainingDay(d, s)) continue;
     const notice = madridToDate(d, c.rpeTime), deadline = new Date(notice.getTime() + c.fineHours * HOUR);
@@ -86,6 +104,47 @@ function settle(now = new Date()) {
     audit('fine', f.id, 'auto_late', { subtype: 'no_completado', amount: f.amount }, { subtype: 'fuera_plazo' }, null);
   }
   return created;
+}
+function settleWellness(now = new Date(), s = settings()) {
+  const w = cfgW(s);
+  if (!w.enabled) return 0;
+  const today = madridParts(now).date;
+  let created = 0;
+  for (let d = w.startDate; d <= today; d = addDays(d, 1)) {
+    if (!isWellnessDay(d, w)) continue;
+    const deadline = madridToDate(d, w.deadline);
+    if (now < deadline) continue;
+    for (const pl of eligible(d, madridToDate(d, w.reminderTime))) {
+      if (db.prepare("SELECT 1 FROM fines WHERE player_id=? AND date=? AND kind='wellness'").get(pl.player_id, d)) continue;
+      const at = firstWellness(pl.player_id, d);
+      if (at && at <= sqlUtc(deadline)) continue;
+      const sub = at ? 'fuera_plazo' : 'no_completado';
+      const id = db.prepare("INSERT INTO fines(player_id,date,kind,subtype,reason,amount,deadline,rpe_at) VALUES (?,?,'wellness',?,?,?,?,?)")
+        .run(pl.player_id, d, sub, reasonW(sub, w), amountFor(sub, w), sqlUtc(deadline), at || null).lastInsertRowid;
+      audit('fine', id, 'auto_create', null, { player_id: pl.player_id, date: d, kind: 'wellness', subtype: sub }, null);
+      created++;
+    }
+  }
+  for (const f of db.prepare("SELECT * FROM fines WHERE kind='wellness' AND subtype='no_completado' AND status='pendiente'").all()) {
+    const at = firstWellness(f.player_id, f.date);
+    if (!at) continue;
+    db.prepare("UPDATE fines SET subtype='fuera_plazo', rpe_at=?, reason=?, amount=? WHERE id=?").run(at, reasonW('fuera_plazo', w), amountFor('fuera_plazo', w), f.id);
+    audit('fine', f.id, 'auto_late', { subtype: 'no_completado', amount: f.amount }, { subtype: 'fuera_plazo' }, null);
+  }
+  return created;
+}
+const reasonW = (sub, w) => (sub === 'fuera_plazo' ? `Wellness entregado fuera de plazo (después de las ${w.deadline})` : `Wellness no completado antes de las ${w.deadline}`);
+// Aviso «te queda 1 hora para el wellness»: hoy es día de multa y es la hora del aviso → fecha de hoy
+function reminderDueW(now = new Date()) {
+  const w = cfgW();
+  if (!w.enabled || w.reminder === false) return null;
+  const m = madridParts(now);
+  return m.date >= w.startDate && m.time === w.reminderTime && isWellnessDay(m.date, w) ? m.date : null;
+}
+function reminderTargetsW(date) {
+  const w = cfgW();
+  return eligible(date, madridToDate(date, w.reminderTime)).filter(pl => !firstWellness(pl.player_id, date)
+    && db.prepare('SELECT 1 FROM push_subscriptions WHERE user_id=?').get(pl.user_id));
 }
 const amountFor = (sub, c) => (sub === 'fuera_plazo' ? Number(c.amountLate ?? c.amount) : Number(c.amount)) || 0;
 const reasonFor = (sub, c) => (sub === 'fuera_plazo'
@@ -112,4 +171,4 @@ function reminderDue(now = new Date()) {
   return null;
 }
 
-module.exports = { cfg, settle, reminderTargets, reminderDue, isTrainingDay, madridParts, madridToDate };
+module.exports = { cfg, cfgW, W_DEF, isWellnessDay, settleWellness, reminderDueW, reminderTargetsW, settle, reminderTargets, reminderDue, isTrainingDay, madridParts, madridToDate };

@@ -35,7 +35,7 @@ r.get('/team-fines', h((req, res) => {
       p.first_name, p.last_name, p.nickname, p.photo_file_id
     FROM fines f JOIN players p ON p.id=f.player_id WHERE f.status != 'anulada' ORDER BY f.date DESC, p.last_name`).all() // el capitán no ve las anuladas
     .map(f => ({ ...f, player_name: `${f.first_name} ${f.last_name}`.trim(), weekday: WD[isoWeekday(f.date)] }));
-  res.json({ config: F.cfg(s), list });
+  res.json({ config: { ...F.cfg(s), wellness: F.cfgW(s) }, list });
 }));
 
 // Capitán: marcar una multa como pagada (o deshacerlo si la marcó él). Anular solo puede el preparador.

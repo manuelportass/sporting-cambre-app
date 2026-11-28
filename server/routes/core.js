@@ -116,6 +116,15 @@ function validateSetting(key, v) {
     const fh = num(v.fineHours ?? 24, 'Horas hasta la multa', { min: 1, max: 168, required: true });
     const rh = num(v.reminderHours ?? 23, 'Horas hasta el último aviso', { min: 0.5, max: 168, required: true });
     if (rh >= fh) throw bad('El último aviso tiene que llegar antes de la multa.');
+    if (v.wellness) {
+      const w = v.wellness, hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (w.startDate && !/^\d{4}-\d{2}-\d{2}$/.test(w.startDate)) throw bad('Fecha de inicio del wellness no válida.');
+      if (!hhmm.test(w.deadline || '') || !hhmm.test(w.reminderTime || '')) throw bad('Hora no válida (HH:MM) en las multas de wellness.');
+      if (w.reminder !== false && w.reminderTime >= w.deadline) throw bad('El aviso del wellness tiene que llegar antes de la hora límite.');
+      if (!Array.isArray(w.days) || w.days.some(d => !Number.isInteger(d) || d < 1 || d > 7)) throw bad('Días del wellness no válidos.');
+      num(w.amount, 'Importe (wellness no completado)', { min: 0, max: 1000, required: true });
+      num(w.amountLate ?? w.amount, 'Importe (wellness fuera de plazo)', { min: 0, max: 1000, required: true });
+    }
   }
   if (key === 'collectiveDays' && (!Array.isArray(v) || v.some(d => !Number.isInteger(d) || d < 1 || d > 7))) throw bad('Días no válidos.');
 }

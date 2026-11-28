@@ -181,6 +181,34 @@ r.get('/wellness', h((req, res) => {
     return { ...w, scores, player_name: fullName(w), summary: L.wellnessSummary(scores, cfg) };
   }));
 }));
+// Media móvil del wellness de cada jugador (como la carga aguda:crónica, pero con el wellness):
+// semana = media de los días con respuesta de los últimos 7 días; 4 semanas = media de los últimos 28 días.
+// Relación = semana / 4 semanas (1,00 = igual que lo habitual; < 1 = peor estado que su media).
+r.get('/wellness-rolling', h((req, res) => {
+  const date = reqDate(req.query.date);
+  const cfg = settings().wellness;
+  const from28 = L.addDays(date, -27), from7 = L.addDays(date, -6);
+  const rows = db.prepare("SELECT player_id, date, scores FROM wellness_entries WHERE status='valido' AND date BETWEEN ? AND ? ORDER BY date").all(from28, date);
+  const by = new Map();
+  for (const w of rows) {
+    const t = L.wellnessSummary(JSON.parse(w.scores), cfg).total;
+    if (t == null) continue;
+    if (!by.has(w.player_id)) by.set(w.player_id, new Map());
+    by.get(w.player_id).set(w.date, t); // una respuesta válida por día (la última)
+  }
+  const mean = a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null);
+  const out = [];
+  for (const [player_id, m] of by) {
+    const all = [...m.entries()], d7 = all.filter(([d]) => d >= from7).map(([, t]) => t), d28 = all.map(([, t]) => t);
+    const avg7 = mean(d7), avg28 = mean(d28);
+    // La media de 4 semanas solo es fiable con suficientes respuestas (al menos 8 días)
+    const ratio = avg7 != null && avg28 && d28.length >= 8 ? Math.round(avg7 / avg28 * 100) / 100 : null;
+    out.push({ player_id, today: m.get(date) ?? null, avg7, avg28, n7: d7.length, n28: d28.length, ratio, zone: wellZone(ratio) });
+  }
+  res.json(out);
+}));
+// Zonas orientativas de la relación semana / 4 semanas
+function wellZone(r) { return r == null ? 'gris' : r >= 0.95 ? 'verde' : r >= 0.9 ? 'amarillo' : r >= 0.8 ? 'naranja' : 'rojo'; }
 r.post('/wellness/:id/void', h((req, res) => {
   const w = db.prepare('SELECT * FROM wellness_entries WHERE id=?').get(req.params.id);
   if (!w || w.status !== 'valido') throw notFound();
@@ -882,7 +910,7 @@ r.get('/fines', h((req, res) => {
   const s = settings();
   const list = db.prepare(`SELECT f.*, p.first_name, p.last_name, p.photo_file_id FROM fines f JOIN players p ON p.id=f.player_id ORDER BY f.date DESC, p.last_name`).all()
     .map(f => ({ ...f, player_name: fullName(f) }));
-  res.json({ config: { ...F.cfg(s), notificationsEnabled: !!s.notifications?.enabled }, list });
+  res.json({ config: { ...F.cfg(s), wellness: F.cfgW(s), notificationsEnabled: !!s.notifications?.enabled }, list });
 }));
 r.put('/fines/:id', h((req, res) => {
   const f = db.prepare('SELECT * FROM fines WHERE id=?').get(req.params.id);

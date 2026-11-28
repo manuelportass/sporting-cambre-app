@@ -12,6 +12,8 @@ const RPE_HEX = v => (v == null ? '#c9cac4' : v <= 3 ? '#2e9e4f' : v <= 5 ? '#e8
 const RPE_TXT = v => (v == null ? '' : v <= 2 ? 'Muy suave' : v <= 3 ? 'Suave' : v <= 5 ? 'Moderada' : v <= 7 ? 'Dura' : v <= 9 ? 'Muy dura' : 'Máxima');
 const SHORT = { sueno: 'Sueño', fatiga: 'Fatiga', dolor: 'Dolor', estres: 'Estrés', animo: 'Ánimo', recuperacion: 'Recup.' };
 const wd = d => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
+// Relación wellness última semana / 4 semanas (zonas orientativas)
+const WZ = { verde: '#2e9e4f', amarillo: '#c99a00', naranja: '#ef7d32', rojo: '#d6262f', gris: '#9a9b95' };
 
 // ---------------- Wellness ----------------
 export function TeamWellness() {
@@ -20,6 +22,8 @@ export function TeamWellness() {
   const w = useApi(`/team/wellness?from=${from}&to=${date}`);
   const players = useApi('/players?category=senior');
   const st = useApi('/settings');
+  const roll = useApi(`/team/wellness-rolling?date=${date}`);
+  const rollBy = new Map((roll.data || []).map(x => [x.player_id, x]));
   const items = st.data?.wellness.items || [];
   const day = (w.data || []).filter(x => x.date === date);
   const byPlayer = new Map(day.map(x => [x.player_id, x]));
@@ -36,6 +40,7 @@ export function TeamWellness() {
     <div className="ck-top">
       <div className="card ck-big" style={{ borderTopColor: PCT(avg) }}><small>Media del equipo</small><b style={{ color: PCT(avg) }}>{avg ?? '—'}<span>%</span></b>
         <span className="small muted">{answered.length} de {rows.length} jugadores han respondido</span>
+        {(() => { const l = (roll.data || []).filter(x => x.avg28 != null); const m = l.length ? Math.round(l.reduce((a, x) => a + x.avg28, 0) / l.length) : null; return m != null && <span className="small ck-mm-team">Media móvil de 4 semanas del equipo: <strong>{m} %</strong></span>; })()}
         <div className="ck-prog"><i style={{ width: (rows.length ? answered.length / rows.length * 100 : 0) + '%' }} /></div></div>
       <div className="card"><h3>Por ítem (media del equipo)</h3>
         <div className="ck-items">{itemAvg.map(it => <div key={it.key}><span className="small">{it.label}</span><div className="ck-bar"><i style={{ width: (it.pct ?? 0) + '%', background: PCT(it.pct) }} /></div><b className="small">{it.pct ?? '—'}{it.pct != null && ' %'}</b></div>)}</div></div>
@@ -48,12 +53,17 @@ export function TeamWellness() {
         </BarChart></ResponsiveContainer></div>
     </div>
     <div className="card" style={{ marginTop: 14 }}><div className="row between"><h3 style={{ margin: 0 }}>Jugadores</h3><span className="small muted">De peor a mejor estado · cada cuadro es un ítem</span></div>
+      <p className="small muted" style={{ margin: '4px 0 0' }}><b>Hoy</b>: wellness del día. <b>4 sem.</b>: media móvil de los últimos 28 días. <b>7 d / 28 d</b>: media de la última semana entre la de 4 semanas (como la carga aguda:crónica). 1,00 = igual que su media; por debajo de 1 = peor estado que lo habitual.
+        <span className="wr-leg"><i style={{ background: WZ.verde }} /> ≥ 0,95 <i style={{ background: WZ.amarillo }} /> 0,90–0,94 <i style={{ background: WZ.naranja }} /> 0,80–0,89 <i style={{ background: WZ.rojo }} /> &lt; 0,80</span></p>
       {!answered.length ? <Empty title="Nadie ha respondido todavía este día" /> :
         <div className="ck-wlist">
-          <div className="ck-whead"><span /><span />{items.map(it => <span key={it.key} title={it.label}>{SHORT[it.key] || it.label.slice(0, 7)}</span>)}</div>
+          <div className="ck-whead"><span /><span>Hoy</span><span>4 sem.</span><span>7 d / 28 d</span>{items.map(it => <span key={it.key} title={it.label}>{SHORT[it.key] || it.label.slice(0, 7)}</span>)}</div>
           {answered.map(({ p, e }) => <div key={p.id} className="ck-wrow">
             <span className="ck-who"><Avatar name={p.full_name} fileId={p.photo_file_id} /><span>{p.full_name}</span></span>
             <b className="ck-tot" style={{ background: PCT(e.summary.total) }}>{e.summary.total ?? '—'}</b>
+            {(() => { const r = rollBy.get(p.id); return <>
+              <span className="ck-mm" title={r ? `Media de ${r.n28} días con respuesta en las últimas 4 semanas` : ''} style={{ color: PCT(r?.avg28) }}>{r?.avg28 != null ? `${Math.round(r.avg28)} %` : '—'}</span>
+              <span className="ck-ratio" title={r?.ratio != null ? `Última semana ${Math.round(r.avg7)} % (${r.n7} días) · 4 semanas ${Math.round(r.avg28)} % (${r.n28} días)` : 'Hacen falta al menos 8 respuestas en 4 semanas'} style={{ '--c': WZ[r?.zone || 'gris'] }}>{r?.ratio != null ? <>{r.ratio >= 1 ? '▲' : '▼'} {fmtNum(r.ratio, 2)}</> : '—'}</span></>; })()}
             {items.map(it => { const x = e.summary.items.find(i => i.key === it.key); return <span key={it.key} className="ck-cell" title={`${it.label}: ${x?.value ?? '—'}${x?.value != null ? ` (${it.anchors?.[x.value - (st.data.wellness.min || 1)] || ''})` : ''}`} style={{ background: PCT(x?.pct) }}>{x?.value ?? ''}</span>; })}
             {e.notes && <span className="ck-note">💬 {e.notes}</span>}
           </div>)}

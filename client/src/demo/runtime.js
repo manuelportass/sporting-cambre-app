@@ -153,4 +153,4 @@ async function seedPhotos() {
     } catch (e) { console.error('No se pudieron precargar los datos', e); }
   }
 }
-window.__scpfDemo = { fileUrl, crestSrc, persistent, reset: resetAll, pin: DEMO_PIN, name: DEMO_NAME };
+window.__scpfDemo = { fileUrl, crestSrc, persistent, reset: resetAll, pin: DEMO_PIN, name: DEMO_NAME, db }; // db: solo versión de prueba (pruebas automáticas)

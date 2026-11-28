@@ -845,7 +845,7 @@ i.dash { display: inline-block; width: 14px; border-top: 2px dashed #111511; ver
 .ck-bar { height: 10px; border-radius: 9px; background: #f0f0ec; overflow: hidden; }
 .ck-bar i { display: block; height: 100%; border-radius: 9px; }
 .ck-wlist { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; overflow-x: auto; }
-.ck-whead, .ck-wrow { display: grid; grid-template-columns: minmax(170px, 1fr) 48px repeat(6, 44px); gap: 4px; align-items: center; }
+.ck-whead, .ck-wrow { display: grid; grid-template-columns: minmax(170px, 1fr) 48px 54px 74px repeat(6, 44px); gap: 4px; align-items: center; }
 .ck-whead span { font-size: 10.5px; color: var(--ink-3); text-align: center; text-transform: uppercase; letter-spacing: .03em; }
 .ck-wrow { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .ck-who { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
@@ -1240,3 +1240,15 @@ ul.refs li { margin: 4px 0; }
   .te-sides { grid-template-columns: 1fr; }
   .tsel { max-width: none; }
 }
+
+/* Multas: RPE y wellness */
+.fine-rule .fr-h { margin: 0 0 6px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+.fine-rule .fr-h ~ .fr-h { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fc-h { margin: 6px 0 0; font: 700 14px var(--head); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+
+/* Wellness: media móvil de 4 semanas y relación 7 d / 28 d */
+.ck-mm { text-align: center; font: 700 15px var(--head); }
+.ck-ratio { justify-self: center; font: 700 13px var(--head); color: var(--c); border: 1.5px solid var(--c); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.wr-leg { display: inline-flex; gap: 6px; align-items: center; margin-left: 6px; white-space: nowrap; }
+.wr-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.ck-mm-team strong { font: 700 14px var(--head); color: inherit; }

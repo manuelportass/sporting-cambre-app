@@ -76,16 +76,16 @@ function CaptainFines() {
   return <div className="stack" style={{ gap: 12 }}>
     <h2 style={{ margin: 0 }}>Multas del equipo</h2>
     <div className="cf-kpis"><div><b>{eur(pend)}</b><small>Pendiente</small></div><div><b>{eur(paid)}</b><small>Pagado</small></div><div><b>{live.length}</b><small>Multas</small></div></div>
-    <div className="card small cf-rule">Los días de entrenamiento llega el aviso de RPE a las <b>{c.rpeTime}</b>. Si a las <b>{hTxt(c.fineHours)}</b> del aviso un jugador no lo ha registrado, se le multa: <b>{eur(c.amount)}</b> si no lo completa y <b>{eur(c.amountLate ?? c.amount)}</b> si lo entrega fuera de plazo. No se multa a lesionados ni a quien el preparador marque como ausente o justificado.</div>
+    <div className="card small cf-rule">Los días de entrenamiento llega el aviso de RPE a las <b>{c.rpeTime}</b>. Si a las <b>{hTxt(c.fineHours)}</b> del aviso un jugador no lo ha registrado, se le multa: <b>{eur(c.amount)}</b> si no lo completa y <b>{eur(c.amountLate ?? c.amount)}</b> si lo entrega fuera de plazo.{c.wellness?.enabled && <> El <b>wellness</b> de los días de entrenamiento hay que rellenarlo antes de las <b>{c.wellness.deadline}</b> (aviso a las {c.wellness.reminderTime}): <b>{eur(c.wellness.amount)}</b> si no se completa y <b>{eur(c.wellness.amountLate ?? c.wellness.amount)}</b> si se entrega tarde.</>} No se multa a lesionados ni a quien el preparador marque como ausente o justificado.</div>
     <Seg value={st} onChange={setSt} options={[{ value: 'pendiente', label: 'Pendientes' }, { value: 'pagada', label: 'Pagadas' }, { value: '', label: 'Todas' }]} />
     {!groups.length ? <Empty title="No hay multas en esta vista" /> : groups.map(([id, g]) => <div key={id} className="card cf-p">
       <button className="cf-ph" onClick={() => setOpen(open === id ? null : id)}><Avatar name={g.name} fileId={g.photo} /><span><b>{g.name}</b><small>{g.items.length} multa{g.items.length === 1 ? '' : 's'}{g.items.every(f => f.status === 'pagada') ? ' · pagado' : ''}</small></span><b className="cf-tot" style={g.items.some(f => f.status === 'pendiente') ? null : { color: '#2e9e4f' }}>{eur(g.total)}</b><span className="muted">{open === id ? '▴' : '▾'}</span></button>
-      {open === id && <div className="cf-items">{g.items.map(f => { const late = f.subtype === 'fuera_plazo'; return <div key={f.id} className="cf-it">
+      {open === id && <div className="cf-items">{g.items.map(f => { const late = f.subtype === 'fuera_plazo', W = f.kind === 'wellness', what = W ? 'wellness' : 'RPE'; return <div key={f.id} className="cf-it">
         <div className="row between" style={{ flexWrap: 'nowrap' }}><b>Entrenamiento del {f.weekday} {fmtDate(f.date, { day: 'numeric', month: 'numeric' })}</b><span className="cf-st" style={{ '--c': FST[f.status][1] }}>{FST[f.status][0]}</span></div>
-        <span className="cf-ty" style={{ '--c': late ? '#ef7d32' : '#d6262f' }}>{late ? 'RPE entregado fuera de plazo' : 'RPE no completado'}</span>
+        <span className="cf-ty" style={{ '--c': late ? '#ef7d32' : '#d6262f' }}>{late ? `${what} entregado fuera de plazo` : `${what} no completado`}</span>
         <ul>
-          {f.deadline && <li>Plazo para registrar el RPE: hasta el <b>{whenTxt(f.deadline)}</b> ({hTxt(c.fineHours)} después del aviso).</li>}
-          {late && f.rpe_at ? <li>Lo registró el <b>{whenTxt(f.rpe_at)}</b>{f.deadline ? `, ${hoursLate(f.rpe_at, f.deadline)} tarde` : ''}.</li> : <li>No ha registrado el RPE de esa sesión.</li>}
+          {f.deadline && <li>Plazo para registrar el {what}: hasta el <b>{whenTxt(f.deadline)}</b>{W ? '' : ` (${hTxt(c.fineHours)} después del aviso)`}.</li>}
+          {late && f.rpe_at ? <li>Lo registró el <b>{whenTxt(f.rpe_at)}</b>{f.deadline ? `, ${hoursLate(f.rpe_at, f.deadline)} tarde` : ''}.</li> : <li>No ha registrado el {what} {W ? 'de ese día' : 'de esa sesión'}.</li>}
           <li>Importe: <b>{eur(f.amount)}</b>{f.status === 'pagada' && f.resolved_at ? ` · pagada el ${madrid(f.resolved_at, { day: 'numeric', month: 'numeric' })}${f.paid_by ? ` (marcada por el ${f.paid_by})` : ''}` : ''}{f.status === 'anulada' ? ' · anulada por el preparador, no se cobra' : ''}.</li>
           {f.note && <li>Nota del preparador: {f.note}</li>}
         </ul>

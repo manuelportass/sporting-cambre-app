@@ -464,7 +464,9 @@ const DEFAULT_SETTINGS = {
   notifications: { enabled: true, wellness: { enabled: true, time: '17:00' }, rpe: { enabled: true, time: '22:00' }, eva: { enabled: true, time: '22:00' } },
   // Multas por no registrar el RPE en las 24 h siguientes al aviso (desde la fecha de inicio)
   // amount = RPE no completado · amountLate = RPE entregado fuera de plazo
-  fines: { enabled: true, startDate: '2026-11-02', amount: 2, amountLate: 2, reminder: true, reminderHours: 23, fineHours: 24 },
+  fines: { enabled: true, startDate: '2026-11-02', amount: 2, amountLate: 2, reminder: true, reminderHours: 23, fineHours: 24,
+    // Wellness: martes, jueves y viernes, antes de las 14:00 (aviso a las 13:00). startDate se fija al instalar la mejora.
+    wellness: { enabled: true, startDate: null, days: [2, 4, 5], deadline: '14:00', reminder: true, reminderTime: '13:00', amount: 2, amountLate: 2 } },
   sessionTypes: ['Entrenamiento', 'Recuperación', 'Activación'],
   extraTypes: ['Fuerza / gimnasio', 'Carrera continua', 'Intervalos', 'Fisioterapia / readaptación', 'Movilidad', 'Otro deporte', 'Otro'],
 };
@@ -623,6 +625,17 @@ for (const t of db.prepare("SELECT id, fields FROM test_types WHERE family='salt
 }
 // Una sola vez: los tests de lesionados con lado derecho/izquierdo pasan a los tests del jugador (registro único)
 if (!getSetting.get('_m_injtests_team')) { require('./lib/injtests').migrateLegacy(db); putSetting.run('_m_injtests_team', '1'); }
+
+// Una sola vez: las multas de wellness empiezan a contar desde el día siguiente a instalar la mejora (nunca hacia atrás)
+if (!getSetting.get('_m_fines_wellness')) {
+  const cur = getSetting.get('fines') ? JSON.parse(getSetting.get('fines').value) : { ...DEFAULT_SETTINGS.fines };
+  if (!cur.wellness?.startDate) {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+    const tomorrow = new Date(Date.parse(today + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+    putSetting.run('fines', JSON.stringify({ ...cur, wellness: { ...DEFAULT_SETTINGS.fines.wellness, ...(cur.wellness || {}), startDate: tomorrow } }));
+  }
+  putSetting.run('_m_fines_wellness', '1');
+}
 
 // Una sola vez: el ACWR pasa a mostrarse a los jugadores en «Mi progreso» (se puede volver a ocultar en Cuentas)
 if (!getSetting.get('_m_showacwr')) {
