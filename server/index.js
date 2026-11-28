@@ -75,6 +75,7 @@ function createApp() {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);
+  try { A.resetAdminFromEnv(); } catch (e) { console.error('No se pudo restablecer el PIN del preparador', e); }
   const app = createApp();
   app.listen(port, () => {
     console.log(`Sporting Cambre · Preparación física → http://localhost:${port}`);

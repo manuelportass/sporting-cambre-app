@@ -108,10 +108,33 @@ function requirePlayer(req, res, next) {
   next();
 }
 
+// Recuperar el acceso del preparador si olvida su PIN (no hay recuperación por correo).
+// En Render: variable de entorno RESET_ADMIN_PIN = PIN provisional (mín. 6 letras o números) → al arrancar,
+// la cuenta del preparador (primera cuenta de administrador) recibe ese PIN, se cierran sus sesiones y al entrar
+// la app le obliga a elegir uno nuevo. Cada valor se aplica una sola vez; después hay que borrar la variable.
+function resetAdminFromEnv() {
+  const pin = process.env.RESET_ADMIN_PIN;
+  if (!pin) return;
+  const mark = sha('reset-admin:' + pin);
+  if (db.prepare("SELECT value FROM settings WHERE key='_admin_pin_reset'").get()?.value === mark) {
+    console.log('RESET_ADMIN_PIN ya se aplicó: bórrala en Render (Environment).'); return;
+  }
+  if (!validPin(pin) || pin.length < 6) { console.error('RESET_ADMIN_PIN no válido: usa al menos 6 letras o números, sin espacios ni símbolos.'); return; }
+  const u = db.prepare("SELECT id, display_name FROM users WHERE role='admin' ORDER BY id LIMIT 1").get();
+  if (!u) return;
+  db.transaction(() => {
+    db.prepare('UPDATE users SET pin_hash=?, must_change_pin=1, active=1 WHERE id=?').run(hashPin(pin), u.id);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+    db.prepare("INSERT INTO settings(key,value) VALUES('_admin_pin_reset',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(mark);
+    db.prepare("INSERT INTO audit_log(entity, entity_id, action, user_id) VALUES ('user', ?, 'reset_pin_env', ?)").run(u.id, u.id);
+  })();
+  console.log(`PIN provisional aplicado a la cuenta del preparador. Usuario: «${u.display_name}». Borra RESET_ADMIN_PIN en Render.`);
+}
+
 function purgeSessions() { db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date().toISOString()); }
 
 module.exports = {
   login, logout, loadUser, requireAuth, requireAdmin, requireStaff, requireTeamRead, requirePlayer, createSession, publicUser,
-  hashPin, validPin, generatePin, ensureSetupCode, needsSetup, purgeSessions, COOKIE,
+  hashPin, validPin, generatePin, ensureSetupCode, needsSetup, purgeSessions, resetAdminFromEnv, COOKIE,
   getSetupCode: () => setupCode,
 };
