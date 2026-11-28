@@ -82,7 +82,7 @@ function CaptainFines() {
       <button className="cf-ph" onClick={() => setOpen(open === id ? null : id)}><Avatar name={g.name} fileId={g.photo} /><span><b>{g.name}</b><small>{g.items.length} multa{g.items.length === 1 ? '' : 's'}{g.items.every(f => f.status === 'pagada') ? ' · pagado' : ''}</small></span><b className="cf-tot" style={g.items.some(f => f.status === 'pendiente') ? null : { color: '#2e9e4f' }}>{eur(g.total)}</b><span className="muted">{open === id ? '▴' : '▾'}</span></button>
       {open === id && <div className="cf-items">{g.items.map(f => { const late = f.subtype === 'fuera_plazo', W = f.kind === 'wellness', what = W ? 'wellness' : 'RPE'; return <div key={f.id} className="cf-it">
         <div className="row between" style={{ flexWrap: 'nowrap' }}><b>Entrenamiento del {f.weekday} {fmtDate(f.date, { day: 'numeric', month: 'numeric' })}</b><span className="cf-st" style={{ '--c': FST[f.status][1] }}>{FST[f.status][0]}</span></div>
-        <span className="cf-ty" style={{ '--c': late ? '#ef7d32' : '#d6262f' }}>{late ? `${what} entregado fuera de plazo` : `${what} no completado`}</span>
+        <span className="cf-ty" style={{ '--c': late ? '#ef7d32' : '#d6262f' }}>{late ? `${W ? 'Wellness' : 'RPE'} entregado fuera de plazo` : `${W ? 'Wellness' : 'RPE'} no completado`}</span>
         <ul>
           {f.deadline && <li>Plazo para registrar el {what}: hasta el <b>{whenTxt(f.deadline)}</b>{W ? '' : ` (${hTxt(c.fineHours)} después del aviso)`}.</li>}
           {late && f.rpe_at ? <li>Lo registró el <b>{whenTxt(f.rpe_at)}</b>{f.deadline ? `, ${hoursLate(f.rpe_at, f.deadline)} tarde` : ''}.</li> : <li>No ha registrado el {what} {W ? 'de ese día' : 'de esa sesión'}.</li>}
