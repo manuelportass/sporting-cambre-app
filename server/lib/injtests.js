@@ -8,7 +8,11 @@ const MOB = {
   tobillo_wblt: 'Flexión dorsal de tobillo (WBLT)',
   cadera_flexion_activa: 'Flexión de cadera activa',
   cadera_flexion_pasiva: 'Flexión de cadera pasiva',
+  rodilla_extension_ake: 'Extensión activa de rodilla (AKE) · déficit',
 };
+// En los tests de déficit (menos es mejor) el LSI se calcula sobre la extensión alcanzada (180° − déficit)
+const DEFICIT = new Set(['rodilla_extension_ake']);
+const lsiMob = (test, les, sano) => (DEFICIT.has(test) ? lsi(180 - les, 180 - sano) : lsi(les, sano));
 const r1 = x => Math.round(x * 10) / 10;
 const lsi = (les, sano) => (les != null && sano ? r1(les / sano * 100) : null);
 const n = (v, label, min, max) => {
@@ -23,7 +27,7 @@ function clean(kind, b) {
   if (kind === 'movilidad') {
     if (!MOB[b.test]) throw bad('Elige el test de movilidad.');
     const les = n(b.les, 'ángulo del lado lesionado', 0, 180), sano = n(b.sano, 'ángulo del lado sano', 0, 180);
-    return { test: b.test, label: MOB[b.test], les: r1(les), sano: r1(sano), lsi: lsi(les, sano) };
+    return { test: b.test, label: MOB[b.test], les: r1(les), sano: r1(sano), lsi: lsiMob(b.test, les, sano) };
   }
   if (kind === 'ybt') {
     const side = (o, nm) => ({ ant: n(o?.ant, `alcance anterior (${nm})`, 0, 250), pm: n(o?.pm, `alcance posteromedial (${nm})`, 0, 250), pl: n(o?.pl, `alcance posterolateral (${nm})`, 0, 250) });
@@ -81,7 +85,7 @@ module.exports = { clean, MOB };
 // (derecha / izquierda). La lesión los muestra convertidos a «lado lesionado / lado sano» según su lateralidad,
 // desde la fecha de la lesión hasta su cierre (o hasta hoy si sigue abierta).
 const TEAM = { mov: 'Movilidad', ybt: 'Y-Balance Test', per: 'Perímetros', cmjD: 'CMJ pierna derecha', cmjI: 'CMJ pierna izquierda' };
-const MOB_PAIR = { rodilla: 'rodilla_flexion', wblt: 'tobillo_wblt', cadera_act: 'cadera_flexion_activa', cadera_pas: 'cadera_flexion_pasiva' };
+const MOB_PAIR = { rodilla: 'rodilla_flexion', ake: 'rodilla_extension_ake', wblt: 'tobillo_wblt', cadera_act: 'cadera_flexion_activa', cadera_pas: 'cadera_flexion_pasiva' };
 const PAIR_MOB = Object.fromEntries(Object.entries(MOB_PAIR).map(([a, b]) => [b, a]));
 const typeIds = db => Object.fromEntries(Object.entries(TEAM).map(([k, name]) => [k, db.prepare('SELECT id FROM test_types WHERE name=?').get(name)?.id]));
 // Lado lesionado → sufijo (_d / _i). Sin lateralidad derecha/izquierda se muestra derecha («les») frente a izquierda («sano»).
@@ -100,7 +104,7 @@ function teamTests(db, inj) {
     const v = r.v, g = k => (v[k] == null ? null : Number(v[k]));
     if (r.test_type_id === ids.mov) for (const [p, test] of Object.entries(MOB_PAIR)) {
       const les = g(`${p}_${L}`), sano = g(`${p}_${S}`);
-      if (les != null && sano != null) item(r, 'movilidad', { test, label: MOB[test], les: r1(les), sano: r1(sano), lsi: lsi(les, sano) }, p);
+      if (les != null && sano != null) item(r, 'movilidad', { test, label: MOB[test], les: r1(les), sano: r1(sano), lsi: lsiMob(test, les, sano), deficit: DEFICIT.has(test) || undefined }, p);
     }
     if (r.test_type_id === ids.ybt) {
       const s = x => ({ ant: g('ant_' + x), pm: g('pm_' + x), pl: g('pl_' + x) });

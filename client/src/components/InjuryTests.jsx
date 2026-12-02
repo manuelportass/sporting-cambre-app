@@ -15,6 +15,7 @@ const MOB = [
   ['tobillo_wblt', 'Flexión dorsal de tobillo (WBLT)', 'tibia'],
   ['cadera_flexion_activa', 'Flexión de cadera activa', 'hip'],
   ['cadera_flexion_pasiva', 'Flexión de cadera pasiva', 'hip'],
+  ['rodilla_extension_ake', 'Extensión activa de rodilla (AKE) · déficit', 'ake'],
 ];
 const MOB_LABEL = Object.fromEntries(MOB.map(([k, l]) => [k, l]));
 // LSI: ≥ 90 % verde · 80–89 % naranja · < 80 % rojo
@@ -25,7 +26,7 @@ const other = s => (s === 'derecha' ? 'izquierda' : s === 'izquierda' ? 'derecha
 
 // Tests que se guardan en los tests del jugador (registro único) → nombre del test del primer equipo
 const TEAM_OF = { movilidad: 'Movilidad', ybt: 'Y-Balance Test', perimetro: 'Perímetros', salto: CMJ_UNI };
-const MOB_KEY = { rodilla_flexion: 'rodilla', tobillo_wblt: 'wblt', cadera_flexion_activa: 'cadera_act', cadera_flexion_pasiva: 'cadera_pas' };
+const MOB_KEY = { rodilla_flexion: 'rodilla', rodilla_extension_ake: 'ake', tobillo_wblt: 'wblt', cadera_flexion_activa: 'cadera_act', cadera_flexion_pasiva: 'cadera_pas' };
 
 export default function InjuryTestsTab({ injury, reload }) {
   const toast = useToast();
@@ -259,6 +260,8 @@ const GUIDE = {
   knee: ['Trocánter mayor (cadera)', 'Epicóndilo lateral (rodilla)', 'Maléolo lateral (tobillo)'],
   hip: ['Línea media del tronco (hombro/axila)', 'Trocánter mayor (cadera)', 'Epicóndilo lateral (rodilla)'],
   tibia: ['Maléolo (tobillo)', 'Tuberosidad tibial (rodilla)'],
+  // Extensión activa de rodilla (AKE), sentado con la cadera a 90°: mismos puntos que la flexión; resultado = déficit de extensión
+  ake: ['Trocánter mayor (cadera)', 'Epicóndilo lateral (rodilla)', 'Maléolo lateral (tobillo)'],
 };
 // Foto grande del móvil → copia reducida (máx. 1600 px) para que se abra y se mueva al instante
 async function lightImage(file) {
@@ -339,7 +342,7 @@ export function AngleTool({ mode, title, onClose, onDone }) {
               <text x={p.x + sw * 7} y={p.y - sw * 6} fill="#fff" stroke="#111" strokeWidth={sw * 0.8} paintOrder="stroke" fontSize={sw * 9} fontWeight="700">{i + 1}</text></g>)}
           </svg>}
           {loupe && <canvas ref={lcv} className={'it-loupe' + (loupe.x < (nat?.w || 0) / 2 ? ' r' : '')} style={{ width: LOUPE, height: LOUPE }} />}
-          {angle != null && <span className="it-ang">{fmtNum(angle, 1)}°</span>}
+          {angle != null && <span className="it-ang">{mode === 'ake' ? `Déficit ${fmtNum(angle, 1)}°` : `${fmtNum(angle, 1)}°`}</span>}
         </div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           {pts.length > 0 && <span className="it-nudge"><span className="small muted">Ajuste fino del punto {pts.length}:</span>
@@ -348,7 +351,7 @@ export function AngleTool({ mode, title, onClose, onDone }) {
           <button className="btn sm" disabled={!pts.length} onClick={() => setPts(o => o.slice(0, -1))}>Deshacer punto</button>
           <button className="btn sm" disabled={!pts.length} onClick={() => setPts([])}>Borrar puntos</button>
           <button className="btn sm ghost" onClick={() => { setSrc(null); setPts([]); setNat(null); }}>Otra foto</button></div>
-        <p className="small muted" style={{ margin: 0 }}>Toca los puntos en orden; mantén el dedo apoyado y deslízalo para afinar con la lupa. Para mover un punto ya colocado, arrástralo. {mode === 'tibia' ? 'Foto de lado, con el móvil totalmente vertical (nivelado): se mide la inclinación de la tibia respecto a la vertical.' : 'Foto de lado y perpendicular a la articulación, con todo el segmento visible.'} La foto no se guarda: solo el ángulo.</p>
+        <p className="small muted" style={{ margin: 0 }}>Toca los puntos en orden; mantén el dedo apoyado y deslízalo para afinar con la lupa. Para mover un punto ya colocado, arrástralo. {mode === 'tibia' ? 'Foto de lado, con el móvil totalmente vertical (nivelado): se mide la inclinación de la tibia respecto a la vertical.' : mode === 'ake' ? 'Foto de lado, perpendicular a la pierna: jugador sentado con la cadera a 90° y la rodilla extendida al máximo de forma activa. Resultado = déficit de extensión (0° = rodilla completamente extendida).' : 'Foto de lado y perpendicular a la articulación, con todo el segmento visible.'} La foto no se guarda: solo el ángulo.</p>
       </>}
     </div>
   </Modal>;

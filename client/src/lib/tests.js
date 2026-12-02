@@ -46,7 +46,14 @@ export function delta(cur, prev, better) {
   return { d, pct, tone };
 }
 // Simetría entre lados: menor / mayor × 100 (verde ≥ 90 · naranja 80–89 · rojo < 80)
-export const symmetry = (a, b) => (a != null && b != null && Math.max(a, b) > 0 ? Math.min(a, b) / Math.max(a, b) * 100 : null);
+// Simetría entre lados (menor / mayor). En los déficits en grados (p. ej. extensión de rodilla AKE, menos es mejor)
+// se calcula sobre la amplitud alcanzada (180° − déficit), porque 0° es lo ideal y no se puede dividir entre él.
+const isDeficit = f => f?.better === 'lower' && f?.unit === '°';
+export const symmetry = (a, b, f) => {
+  if (a == null || b == null) return null;
+  if (isDeficit(f)) { a = 180 - a; b = 180 - b; }
+  return Math.max(a, b) > 0 ? Math.min(a, b) / Math.max(a, b) * 100 : null;
+};
 export const symColor = v => (v == null ? '#9a9b95' : v >= 90 ? '#2e9e4f' : v >= 80 ? '#ef7d32' : '#d6262f');
 
 // Test virtual «CMJ unilateral · LSI»: une «CMJ pierna derecha» e «CMJ pierna izquierda» del mismo día
@@ -72,4 +79,4 @@ export function mergeCmj(dRows = [], iRows = []) {
   return [...m.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 // Lado menor de un par
-export const weakSide = (d, i) => (d == null || i == null || d === i ? null : d < i ? 'derecha' : 'izquierda');
+export const weakSide = (d, i, f) => (d == null || i == null || d === i ? null : (isDeficit(f) ? d > i : d < i) ? 'derecha' : 'izquierda');

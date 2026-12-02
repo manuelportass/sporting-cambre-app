@@ -13,7 +13,9 @@ import SquatLab, { LV_TEST, RM_TEST } from './SquatLab';
 
 export const CMJ_UNI = 'cmj_uni'; // registro conjunto de «CMJ pierna derecha» + «CMJ pierna izquierda»
 const ICON = { resistencia: '🫁', salto: '⤒', sprint: '⚡', fuerza: '🏋️', equilibrio: '⚖️', movilidad: '📐', antropometria: '📏', otro: '•' };
-export const angleMode = k => (k.startsWith('rodilla') ? 'knee' : k.startsWith('wblt') ? 'tibia' : k.startsWith('cadera') ? 'hip' : null);
+export const angleMode = k => (k.startsWith('rodilla') ? 'knee' : k.startsWith('ake') ? 'ake' : k.startsWith('wblt') ? 'tibia' : k.startsWith('cadera') ? 'hip' : null);
+// Nombre corto de cada articulación en los botones de Movilidad
+const JOINT = { rodilla: 'Rodilla · flexión', ake: 'Rodilla · extensión (AKE)', wblt: 'Tobillo WBLT', cadera_act: 'Cadera activa', cadera_pas: 'Cadera pasiva' };
 const num = x => (x === '' || x == null ? null : Number(String(x).replace(',', '.')));
 
 // Lista de tests para elegir (con el CMJ unilateral D+I como una sola opción)
@@ -107,7 +109,7 @@ function ValuesForm({ type, pid, sideNames, onBack, onSaved }) {
   const inp = (k, f, wide) => <span key={k}  className="te-in"><input type="number" inputMode="decimal" step={f ? Math.pow(10, -f.decimals) : 0.1} value={v[k] ?? ''} onChange={e => set(k, e.target.value)} style={wide ? { maxWidth: 140 } : undefined} aria-label={f?.label || k} />
     {f?.unit && <small>{f.unit}</small>}
     {mob && !wide && angleMode(k) && <button type="button" className="btn xs" title="Medir con foto o vídeo" onClick={() => setAngle({ key: k, mode: angleMode(k), title: `${f.label}` })}>📷</button>}</span>;
-  const pairRow = p => { const s = symmetry(num(v[p.d.key]), num(v[p.i.key])); return <div key={p.key} className="te-pair">
+  const pairRow = p => { const s = symmetry(num(v[p.d.key]), num(v[p.i.key]), p.d); return <div key={p.key} className="te-pair">
     <span className="te-pl-l">{p.label}{p.unit ? <small> ({p.unit})</small> : null}</span>
     {inp(p.d.key, p.d)}{inp(p.i.key, p.i)}
     <span className="te-lsi" style={{ '--c': symColor(s) }}>{s != null ? `${fmtNum(s, 0)} %` : ''}</span></div>; };
@@ -122,13 +124,14 @@ function ValuesForm({ type, pid, sideNames, onBack, onSaved }) {
     </div>
 
     {mob && <><div className="te-chips">{pairs.map(p => <button key={p.key} type="button" className={'chip' + (joint === p.key ? ' on' : '') + (filled(p.d.key) || filled(p.i.key) ? ' done' : '')} onClick={() => setJoint(p.key)}>
-      {filled(p.d.key) && filled(p.i.key) ? '✓ ' : ''}{p.label.replace(/^Flexión (de )?/i, '').replace(/^dorsal tobillo · /, 'Tobillo ').replace(/^./, c => c.toUpperCase())}</button>)}</div>
+      {filled(p.d.key) && filled(p.i.key) ? '✓ ' : ''}{JOINT[p.key] || p.label}</button>)}</div>
       {pairs.filter(p => p.key === joint).map(p => <div key={p.key} className="te-joint">
         <b>{p.label}</b>
+        {p.d.better === 'lower' && p.unit === '°' && <span className="small muted">Déficit de extensión: 0° = rodilla completamente extendida; cuanto menor, mejor. El LSI se calcula sobre la extensión alcanzada (180° − déficit).</span>}
         <div className="te-sides">{['d', 'i'].map(s => <div key={s} className="te-side"><span className="small muted">{SN[s]}</span>
           {inp(p[s].key, p[s], true)}
           <button type="button" className="btn sm" onClick={() => setAngle({ key: p[s].key, mode: angleMode(p[s].key), title: `${p.label} · ${SN[s]}` })}>📷 Medir con foto o vídeo</button></div>)}</div>
-        {(() => { const s = symmetry(num(v[p.d.key]), num(v[p.i.key])); return s != null && <span className="te-lsi big" style={{ '--c': symColor(s) }}>LSI {fmtNum(s, 0)} %</span>; })()}
+        {(() => { const s = symmetry(num(v[p.d.key]), num(v[p.i.key]), p.d); return s != null && <span className="te-lsi big" style={{ '--c': symColor(s) }}>LSI {fmtNum(s, 0)} %</span>; })()}
       </div>)}
       <p className="small muted" style={{ margin: 0 }}>Elige la articulación arriba y anota derecha e izquierda. Puedes rellenar varias articulaciones antes de guardar (las marcadas con ✓ están completas).</p></>}
 

@@ -569,6 +569,12 @@ db.prepare('INSERT OR IGNORE INTO test_types(name,family,fields,protocol) VALUES
     db.prepare('UPDATE test_types SET fields=?, protocol=? WHERE id=?').run(JSON.stringify(f), 'Sentadilla trasera a máxima velocidad intencional en la fase concéntrica. 5 repeticiones consecutivas por carga (20, 40, 60 y 80 % del 1RM) en un vídeo por carga. Por cada carga: velocidad media = media de la velocidad media concéntrica de las 5 repeticiones; velocidad máxima = velocidad pico más alta de las 5 repeticiones (seguimiento del extremo de la barra).', t.id);
   }
 }
+// Extensión activa de rodilla (AKE): se guarda el déficit de extensión (cuanto menor, mejor)
+const AKE_FIELDS = [
+  { key: 'ake_d', label: 'Extensión activa de rodilla · AKE · déficit (D)', unit: '°', decimals: 1, better: 'lower' },
+  { key: 'ake_i', label: 'Extensión activa de rodilla · AKE · déficit (I)', unit: '°', decimals: 1, better: 'lower' },
+];
+const AKE_PROTO = 'Extensión de rodilla (AKE): sentado con la cadera a 90°, el jugador extiende la rodilla al máximo de forma activa; foto de lado con puntos en trocánter mayor, epicóndilo lateral y maléolo lateral. Se registra el déficit de extensión: 0° = extensión completa.';
 // Y-Balance y movilidad también para el primer equipo (derecha / izquierda)
 {
   const ins = db.prepare('INSERT OR IGNORE INTO test_types(name,family,fields,protocol) VALUES (?,?,?,?)');
@@ -587,13 +593,23 @@ db.prepare('INSERT OR IGNORE INTO test_types(name,family,fields,protocol) VALUES
   ins.run('Movilidad', 'movilidad', JSON.stringify([
     { key: 'rodilla_d', label: 'Flexión de rodilla (D)', unit: '°', decimals: 1, better: 'higher' },
     { key: 'rodilla_i', label: 'Flexión de rodilla (I)', unit: '°', decimals: 1, better: 'higher' },
+    ...AKE_FIELDS,
     { key: 'wblt_d', label: 'Flexión dorsal tobillo · WBLT (D)', unit: '°', decimals: 1, better: 'higher' },
     { key: 'wblt_i', label: 'Flexión dorsal tobillo · WBLT (I)', unit: '°', decimals: 1, better: 'higher' },
     { key: 'cadera_act_d', label: 'Flexión de cadera activa (D)', unit: '°', decimals: 1, better: 'higher' },
     { key: 'cadera_act_i', label: 'Flexión de cadera activa (I)', unit: '°', decimals: 1, better: 'higher' },
     { key: 'cadera_pas_d', label: 'Flexión de cadera pasiva (D)', unit: '°', decimals: 1, better: 'higher' },
     { key: 'cadera_pas_i', label: 'Flexión de cadera pasiva (I)', unit: '°', decimals: 1, better: 'higher' },
-  ]), 'Ángulos en grados, medidos con goniómetro o sobre una foto de lado (la foto no se guarda). WBLT: inclinación de la tibia respecto a la vertical con el talón apoyado.');
+  ]), 'Ángulos en grados, medidos con goniómetro o sobre una foto de lado (la foto no se guarda). WBLT: inclinación de la tibia respecto a la vertical con el talón apoyado. ' + AKE_PROTO);
+}
+// Movilidad: extensión activa de rodilla (AKE) en sedestación → déficit de extensión (0° = rodilla completamente extendida)
+{
+  const t = db.prepare("SELECT id, fields, protocol FROM test_types WHERE name='Movilidad'").get();
+  const f = t && JSON.parse(t.fields);
+  if (f && !f.some(x => x.key === 'ake_d')) {
+    const at = f.findIndex(x => x.key === 'rodilla_i') + 1 || f.length; // justo después de la flexión de rodilla
+    db.prepare('UPDATE test_types SET fields=?, protocol=? WHERE id=?').run(JSON.stringify([...f.slice(0, at), ...AKE_FIELDS, ...f.slice(at)]), [t.protocol, AKE_PROTO].filter(Boolean).join(' '), t.id);
+  }
 }
 // Tests de salto: mejor salto + media de 3 saltos (análisis por vídeo o registro manual)
 for (const t of db.prepare("SELECT id, fields FROM test_types WHERE family='salto'").all()) {

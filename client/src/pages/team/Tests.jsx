@@ -96,7 +96,7 @@ function ResultsView({ type: baseType, rows0 }) {
     const { d, i } = o.pair;
     rows = [...byP.values()].map(p => { const h = p.list.filter(r => r.values[d.key] != null || r.values[i.key] != null); if (!h.length) return null;
       const L = h[0], P = h[1]; return { ...p, d: L.values[d.key], i: L.values[i.key], pd: P?.values[d.key] ?? null, pi: P?.values[i.key] ?? null, date: L.date, prevDate: P?.date, n: h.length,
-        sym: symmetry(L.values[d.key], L.values[i.key]), psym: P ? symmetry(P.values[d.key], P.values[i.key]) : null, spark: h.map(r => symmetry(r.values[d.key], r.values[i.key])).reverse() }; }).filter(Boolean);
+        sym: symmetry(L.values[d.key], L.values[i.key], d), psym: P ? symmetry(P.values[d.key], P.values[i.key], d) : null, spark: h.map(r => symmetry(r.values[d.key], r.values[i.key], d)).reverse() }; }).filter(Boolean);
     rows.forEach(r => { r.cur = r.d != null && r.i != null ? (r.d + r.i) / 2 : r.d ?? r.i; r.dd = delta(r.d, r.pd, better); r.di = delta(r.i, r.pi, better); r.dl = delta(r.sym, r.psym, 'higher'); });
   }
   const sorters = { lsi: (a, b) => (a.sym ?? 999) - (b.sym ?? 999), valor: (a, b) => (better === 'lower' ? a.cur - b.cur : b.cur - a.cur), mejora: (a, b) => (b.dl?.tone === 'up' ? 1 : 0) - (a.dl?.tone === 'up' ? 1 : 0) || ((b.dl?.pct ?? -1e9) * (better === 'lower' ? -1 : 1)) - ((a.dl?.pct ?? -1e9) * (better === 'lower' ? -1 : 1)), nombre: (a, b) => a.name.localeCompare(b.name) };
@@ -132,7 +132,7 @@ function ResultsView({ type: baseType, rows0 }) {
         <span className="rs-side"><small>Derecha</small><b>{fmtNum(r.d, dec)}</b><Delta dl={r.dd} decimals={dec} pct={false} /></span>
         <span className="rs-side"><small>Izquierda</small><b>{fmtNum(r.i, dec)}</b><Delta dl={r.di} decimals={dec} pct={false} /></span>
         <span className="rs-lr"><span className="lr-bar"><i style={{ width: (r.d != null && max ? r.d / max * 100 : 0) + '%' }} /></span><span className="lr-bar i"><i style={{ width: (r.i != null && max ? r.i / max * 100 : 0) + '%' }} /></span></span>
-        <LsiGauge v={r.sym} prev={r.psym} weak={weakSide(r.d, r.i)} compact />
+        <LsiGauge v={r.sym} prev={r.psym} weak={weakSide(r.d, r.i, o.pair?.d)} compact />
       </div>)}</div>}
       <p className="small muted" style={{ margin: '8px 0 0' }}>{o.field ? <>Gris: test anterior · color: último. <span className="dlt up">▲ mejora</span> <span className="dlt down">▼ empeora</span>{!better && ' (en este dato no hay «mejor» ni «peor»)'}.</> : <><span style={{ color: '#e30613' }}>■</span> derecha · <span style={{ color: '#2a78d6' }}>■</span> izquierda · LSI (índice de simetría) = lado menor / lado mayor × 100 · punto hueco: test anterior · <span style={{ color: '#2e9e4f' }}>●</span> ≥ 90 % · <span style={{ color: '#ef7d32' }}>●</span> 80–89 % · <span style={{ color: '#d6262f' }}>●</span> &lt; 80 %.</>}</p>
     </div>

@@ -276,10 +276,10 @@ function TestsTab({ tests, player, ro, reload }) {
           return <div key={o.id} className="pt-tile"><small>{f.virtual ? 'VO₂máx estimado' : f.label}</small><b>{fmtNum(v, f.decimals)}<span>{f.unit ? ` ${f.unit}` : ''}</span></b>
             <Delta dl={delta(v, pr?.values[f.key], f.better)} decimals={f.decimals} unit={f.unit} /><Spark values={[...list].reverse().map(r => r.values[f.key])} w={110} /></div>; }
         const { d, i } = o.pair, vd = last.values[d.key], vi = last.values[i.key]; if (vd == null && vi == null) return null;
-        const sym = symmetry(vd, vi);
+        const sym = symmetry(vd, vi, d);
         return <div key={o.id} className="pt-tile pair"><small>{o.label}</small>
           <div className="pt-di"><span><em>D</em><b>{fmtNum(vd, d.decimals)}</b></span><span><em>I</em><b>{fmtNum(vi, i.decimals)}</b></span><span className="muted">{d.unit}</span></div>
-          <LsiGauge v={sym} weak={weakSide(vd, vi)} compact /><Spark values={[...list].reverse().map(r => symmetry(r.values[d.key], r.values[i.key]))} w={110} color="#2a78d6" /></div>;
+          <LsiGauge v={sym} weak={weakSide(vd, vi, d)} compact /><Spark values={[...list].reverse().map(r => symmetry(r.values[d.key], r.values[i.key], d))} w={110} color="#2a78d6" /></div>;
       })}</div>
       <details className="pt-more"><summary>Ver todas las mediciones</summary>
       <div className="table-wrap"><table className="t small"><thead><tr><th>Fecha</th>{fields.map(f => <th key={f.key} className="n">{f.virtual ? <>VO₂máx <i>estimado</i></> : f.label} {f.unit && `(${f.unit})`}</th>)}<th>Dispositivo</th></tr></thead>
@@ -298,7 +298,7 @@ function LsiCard({ tests, byType }) {
     for (const p of pairsOf(list[0].fields).filter(p => p.key !== 'long')) {
       const h = list.filter(r => r.values[p.d.key] != null && r.values[p.i.key] != null);
       if (!h.length) continue;
-      items.push({ k: name + p.key, label: name === p.label ? name : `${name} · ${p.label}`, unit: p.unit, dec: p.decimals ?? 1, d: h[0].values[p.d.key], i: h[0].values[p.i.key], date: h[0].date, prev: h[1] ? symmetry(h[1].values[p.d.key], h[1].values[p.i.key]) : null });
+      items.push({ k: name + p.key, f: p.d, label: name === p.label ? name : `${name} · ${p.label}`, unit: p.unit, dec: p.decimals ?? 1, d: h[0].values[p.d.key], i: h[0].values[p.i.key], date: h[0].date, prev: h[1] ? symmetry(h[1].values[p.d.key], h[1].values[p.i.key], p.d) : null });
     }
   }
   if (!items.length) return null;
@@ -306,7 +306,7 @@ function LsiCard({ tests, byType }) {
     <div className="lsi-grid">{items.map(x => <div key={x.k} className="lsi-it">
       <div className="row between" style={{ flexWrap: 'nowrap' }}><b className="small">{x.label}</b><span className="small muted">{fmtDate(x.date, { day: 'numeric', month: 'short' })}</span></div>
       <SideBars a={x.d} b={x.i} la="Derecha" lb="Izquierda" unit={x.unit} decimals={x.dec} />
-      <LsiGauge v={symmetry(x.d, x.i)} prev={x.prev} weak={weakSide(x.d, x.i)} />
+      <LsiGauge v={symmetry(x.d, x.i, x.f)} prev={x.prev} weak={weakSide(x.d, x.i, x.f)} />
     </div>)}</div>
     <p className="small muted" style={{ margin: '8px 0 0' }}><span style={{ color: '#2e9e4f' }}>●</span> ≥ 90 % · <span style={{ color: '#ef7d32' }}>●</span> 80–89 % · <span style={{ color: '#d6262f' }}>●</span> &lt; 80 % · punto hueco: evaluación anterior.</p>
   </div>;
