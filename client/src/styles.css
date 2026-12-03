@@ -1368,3 +1368,4 @@ a.qtile { text-decoration: none; color: inherit; }
 .qtiles.n2 { grid-template-columns: 1fr 1fr; }
 .tfm-rt td.n, .tfm-rt th.n { white-space: nowrap; }
 @media (max-width: 600px) { .tfm-rt { font-size: 13px; } .tfm-rt td, .tfm-rt th { padding: 6px 5px; } .tfm-rt td:first-child { min-width: 96px; } }
+.tfm-main { color: var(--ink) !important; font-weight: 700; }

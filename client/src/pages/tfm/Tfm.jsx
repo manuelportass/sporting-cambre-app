@@ -150,9 +150,10 @@ export function TestResult({ t, cfg, onEdit, onDel }) {
       {onEdit && <span className="row" style={{ gap: 6 }}><button className="btn xs" onClick={onEdit}>Editar</button><button className="btn xs ghost" onClick={onDel} aria-label="Eliminar">🗑</button></span>}</div>
     <div className="table-wrap"><table className="t tfm-rt"><thead><tr><th>Prueba</th><th className={'n' + (L === 'd' ? ' les' : '')}>Derecha{L === 'd' ? ' (les.)' : ''}</th><th className={'n' + (L === 'i' ? ' les' : '')}>Izquierda{L === 'i' ? ' (les.)' : ''}</th><th className="n">LSI</th></tr></thead>
       <tbody>
-        {r.singles.filter(s => s.value != null).map(s => <tr key={s.key}><td>{s.label}{s.r != null ? <span className="small muted"> · {fmtNum(s.w, 1)} kg × {s.r}</span> : ''}{s.media != null ? <span className="small muted"> · media {fmtNum(s.media, 1)}</span> : ''}</td><td className="n" colSpan="2"><b>{f(s.value, s.unit)}</b></td><td className="n muted">—</td></tr>)}
+        {r.singles.filter(s => s.value != null).map(s => <tr key={s.key}><td>{s.label}{s.r != null ? <span className="small muted"> · {fmtNum(s.w, 1)} kg × {s.r}</span> : ''}{s.jump ? <span className="small muted"> · media de 3 saltos{s.best != null && !s.onlyBest ? ` (mejor ${fmtNum(s.best, 1)})` : ''}{s.onlyBest ? ' · solo se anotó el mejor salto' : ''}</span> : ''}</td><td className="n" colSpan="2"><b>{f(s.value, s.unit)}</b></td><td className="n muted">—</td></tr>)}
         {r.pairs.filter(p => p.d != null || p.i != null).map(p => <tr key={p.key}><td>{p.label}</td>
-          {['d', 'i'].map(sd => <td key={sd} className={'n' + (L === sd ? ' les' : '')}>{f(p[sd], p.unit)}{p['r_' + sd] != null && <div className="small muted">{fmtNum(p['w_' + sd], 1)} kg × {p['r_' + sd]}</div>}</td>)}<LsiCell v={p.lsi} /></tr>)}
+          {['d', 'i'].map(sd => <td key={sd} className={'n' + (L === sd ? ' les' : '')}>{f(p[sd], p.unit)}{p['r_' + sd] != null && <div className="small muted">{fmtNum(p['w_' + sd], 1)} kg × {p['r_' + sd]}</div>}{p.jump && p['best_' + sd] != null && p['best_' + sd] !== p[sd] && <div className="small muted">mejor {fmtNum(p['best_' + sd], 1)}</div>}</td>)}<LsiCell v={p.lsi} /></tr>)}
+        {r.pairs.some(p => p.jump && (p.d != null || p.i != null)) && <tr className="calc"><td colSpan="4" className="small muted">CMJ: LSI con la media de los 3 saltos{r.pairs.some(p => p.onlyBest) ? ' (donde solo se anotó el mejor salto, con ese)' : ''}.</td></tr>}
         {r.computed.filter(x => x.value != null || x.d != null).map(x => x.d !== undefined ? <tr key={x.key} className="calc"><td>{x.label}</td><td className="n">{f(x.d, x.unit)}</td><td className="n">{f(x.i, x.unit)}</td><LsiCell v={x.lsi} /></tr>
           : <tr key={x.key} className="calc"><td>{x.label}</td><td className="n" colSpan="2"><b>{f(x.value, x.unit, x.key === 'icc' ? 2 : 1)}</b></td><td className="n muted">—</td></tr>)}
       </tbody></table></div>
@@ -170,7 +171,8 @@ function TestForm({ init, cfg, meta, onClose, onSaved }) {
   const set = (k, x) => setV(o => ({ ...o, [k]: x }));
   const [L, S] = sideKeys(cfg.injuredSide);
   const inp = (k, extra = {}) => <input type="number" inputMode="decimal" min="0" step="0.1" value={v[k] ?? ''} onChange={e => set(k, e.target.value)} aria-label={k} {...extra} />;
-  const valOf = k => (rm ? brzycki(num(v[k + '_w']), num(v[k + '_r'])) : num(v[k]));
+  // CMJ: el dato principal es la media de los 3 saltos (si falta, el mejor salto)
+  const valOf = (k, jump) => (rm ? brzycki(num(v[k + '_w']), num(v[k + '_r'])) : jump ? num(v[k + '_media']) ?? num(v[k]) : num(v[k]));
   const save = async () => {
     const values = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '' && x != null));
     try { const body = { date, kind, values, notes }; init.id ? await api.put('/tfm/tests/' + init.id, body) : await api.post('/tfm/tests', body); onSaved(); } catch (e) { setErr(e.message); }
@@ -179,10 +181,11 @@ function TestForm({ init, cfg, meta, onClose, onSaved }) {
   const cell = (k, unit, p) => <div className="tfm-cell">
     {rm ? <><span className="tfm-wr">{inp(k + '_w', { placeholder: 'kg' })}<small>kg ×</small>{inp(k + '_r', { placeholder: 'reps', step: 1, style: { maxWidth: 64 } })}</span>
       <small className="tfm-rm">{valOf(k) != null ? `1RM ≈ ${fmtNum(valOf(k), 1)} kg` : '1RM: —'}{num(v[k + '_r']) > 10 ? ' · >10 reps: estimación menos precisa' : ''}</small></>
+      : p?.jump ? <><span className="tfm-wr"><small className="tfm-main">media 3 saltos</small>{inp(k + '_media', { 'aria-label': 'Media de los 3 saltos' })}<small>{unit}</small>
+          <button type="button" className="btn xs" title="Medir con vídeo (3 saltos)" onClick={() => jump(k)}>🎥</button></span>
+        <span className="tfm-wr"><small>mejor salto</small>{inp(k, { placeholder: 'opc.', style: { maxWidth: 80 }, 'aria-label': 'Mejor salto' })}</span></>
       : <span className="tfm-wr">{inp(k)}<small>{unit}</small>
-        {p?.angle && <button type="button" className="btn xs" title="Medir con foto o vídeo" onClick={() => setAngle({ k, mode: p.angle, title: p.label })}>📷</button>}
-        {p?.jump && <button type="button" className="btn xs" title="Medir con vídeo (3 saltos)" onClick={() => jump(k)}>🎥</button>}</span>}
-    {p?.jump && <span className="tfm-wr"><small>media</small>{inp(k + '_media', { placeholder: 'opc.', style: { maxWidth: 80 } })}</span>}
+        {p?.angle && <button type="button" className="btn xs" title="Medir con foto o vídeo" onClick={() => setAngle({ k, mode: p.angle, title: p.label })}>📷</button>}</span>}
   </div>;
   return <Modal wide title={`${T.name} · ${init.id ? 'editar' : 'nuevo test'}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={save}>Guardar test</button></>}>
     <input ref={fileRef} type="file" accept="video/*" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) setVideo({ k: slot.current, file: f }); }} />
@@ -192,12 +195,13 @@ function TestForm({ init, cfg, meta, onClose, onSaved }) {
       {kind === 'perimetros' && <p className="small" style={{ margin: 0 }}>{num(v.cintura) && num(v.cadera) ? <>Índice cintura-cadera: <b>{fmtNum(num(v.cintura) / num(v.cadera), 2)}</b> · </> : null}{num(v.talla) && num(v.peso) ? <>IMC: <b>{fmtNum(num(v.peso) / (num(v.talla) / 100) ** 2, 1)}</b></> : null}</p>}
       {T.pairs.length > 0 && <div className="tfm-pairs">
         <div className="tfm-pr head"><span /><span>{sideName('d', cfg.injuredSide)}</span><span>{sideName('i', cfg.injuredSide)}</span><span>LSI</span></div>
-        {T.pairs.map(p => { const l = p.noLsi ? null : lsiOf(valOf(`${p.key}_${L}`), valOf(`${p.key}_${S}`), p.deficit); return <div key={p.key} className="tfm-pr">
+        {T.pairs.map(p => { const l = p.noLsi ? null : lsiOf(valOf(`${p.key}_${L}`, p.jump), valOf(`${p.key}_${S}`, p.jump), p.deficit); return <div key={p.key} className="tfm-pr">
           <span className="tfm-pl">{p.label}{rm ? <small> (peso × repeticiones)</small> : <small> ({p.unit})</small>}</span>
           {cell(`${p.key}_d`, p.unit, p)}{cell(`${p.key}_i`, p.unit, p)}
           <span className="tfm-lsi" style={{ color: symColor(l) }}>{l != null ? `${fmtNum(l, 1)} %` : ''}</span></div>; })}
       </div>}
       {T.note && <p className="small muted" style={{ margin: 0 }}>{T.note}</p>}
+      {kind === 'cmj' && <p className="small muted" style={{ margin: 0 }}>El dato principal es la <b>media de los 3 saltos</b>: es el que se usa en el LSI y en el readiness. El mejor salto es opcional. Con 🎥 se rellenan los dos.</p>}
       <Field label="Observaciones"><input type="text" value={notes} onChange={e => setNotes(e.target.value)} placeholder="dolor, compensaciones, condiciones…" /></Field>
       <ErrorBox error={err} />
       {video && <MultiJumpAnalyzer key={video.k + video.file.name} file={video.file} n={3} label={video.k === 'bil' ? 'CMJ bilateral' : `CMJ ${video.k.endsWith('_d') ? 'pierna derecha' : 'pierna izquierda'}`} onCancel={() => setVideo(null)}
@@ -218,7 +222,7 @@ function Readiness({ cfg }) {
     <b>{x.today != null ? `${fmtNum(x.today, 1)}${unit}` : '—'}</b><span className="small">{x.base != null ? `referencia ${fmtNum(x.base, 1)}${unit} (${x.n} medidas)` : `faltan medidas (${x.n} de ${R.min})`}</span>
     <span className="rd-pct">{pct(x.pct)}</span></div>;
   return <div className="stack">
-    <div className="card small">El estado de cada sesión se calcula comparando el <b>wellness</b> y el <b>CMJ bilateral</b> del día con la media de sus <b>{R.n} medidas anteriores</b> (hacen falta al menos {R.min}). Así no hace falta esperar 4 semanas, porque el deportista entrena pocas veces.
+    <div className="card small">El estado de cada sesión se calcula comparando el <b>wellness</b> y el <b>CMJ bilateral</b> (media de los 3 saltos) del día con la media de sus <b>{R.n} medidas anteriores</b> (hacen falta al menos {R.min}). Así no hace falta esperar 4 semanas, porque el deportista entrena pocas veces.
       <div className="rd-leg"><span><i style={{ background: ZONE.verde }} /> Listo: bajada menor del {-R.wellAmber} % (wellness) / {-R.cmjAmber} % (CMJ)</span><span><i style={{ background: ZONE.amarillo }} /> Precaución: bajada de {-R.wellAmber}–{-R.wellRed} % / {-R.cmjAmber}–{-R.cmjRed} %</span><span><i style={{ background: ZONE.rojo }} /> Alerta: bajada de {-R.wellRed} % o más / {-R.cmjRed} % o más</span></div>
       <span className="muted">El estado global es el peor de los dos. Umbrales orientativos, modificables en Ajustes.</span></div>
     {!rows.length ? <Empty title="Sin datos">Registra el wellness del día (pestaña Wellness) y el CMJ bilateral (Evaluación → CMJ).</Empty> : <>

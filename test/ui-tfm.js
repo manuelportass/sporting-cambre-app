@@ -29,7 +29,7 @@ const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html')
   const W = [['2026-11-03', 78], ['2026-11-05', 80], ['2026-11-12', 76], ['2026-11-17', 82], ['2026-11-19', 79], ['2026-11-24', 81], ['2026-11-26', 70]];
   for (const [d, x] of W) await api('/tfm/wellness/' + d, { method: 'PUT', body: JSON.stringify({ score: x }) });
   const C = [['2026-11-05', 31.2], ['2026-11-12', 31.8], ['2026-11-17', 32.4], ['2026-11-19', 32.0], ['2026-11-24', 32.9], ['2026-11-26', 30.4]];
-  for (const [d, x] of C) await api('/tfm/tests', { method: 'POST', body: JSON.stringify({ date: d, kind: 'cmj', values: { bil: x, uni_d: x * 0.55, uni_i: x * 0.47 } }) });
+  for (const [d, x] of C) await api('/tfm/tests', { method: 'POST', body: JSON.stringify({ date: d, kind: 'cmj', values: { bil: x + 1.4, bil_media: x, uni_d: x * 0.58, uni_d_media: x * 0.55, uni_i: x * 0.5, uni_i_media: x * 0.47 } }) });
   await api('/tfm/tests', { method: 'POST', body: JSON.stringify({ date: '2026-11-24', kind: 'fuerza', values: { sq_w: 80, sq_r: 6, ext_d_w: 35, ext_d_r: 10, ext_i_w: 25, ext_i_r: 12, curl_d_w: 30, curl_d_r: 10, curl_i_w: 27.5, curl_i_r: 10 } }) });
   await api('/tfm/tests', { method: 'POST', body: JSON.stringify({ date: '2026-11-24', kind: 'perimetros', values: { muslo5_d: 44, muslo5_i: 42, muslo10_d: 49, muslo10_i: 46.5, muslo15_d: 53, muslo15_i: 50, gemelo_d: 38, gemelo_i: 37, cintura: 81, cadera: 97, talla: 178, peso: 74 } }) });
   await api('/tfm/tests', { method: 'POST', body: JSON.stringify({ date: '2026-11-24', kind: 'ybt', values: { long_d: 92, long_i: 92, ant_d: 66, ant_i: 61, pm_d: 102, pm_i: 96, pl_d: 99, pl_i: 93 } }) });
@@ -52,6 +52,13 @@ const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html')
   await p.click('.modal button:has-text("Guardar test")'); await p.waitForTimeout(700);
   await p.click('button:has-text("+ Fuerza")'); await p.waitForSelector('.tfm-pairs'); await p.locator('.tfm-singles input').nth(0).fill('85'); await p.locator('.tfm-singles input').nth(1).fill('15');
   console.log('1RM en vivo (85 kg × 15):', await p.locator('.tfm-rm').first().textContent()); await shot('f6-fuerza-form'); await p.click('.modal button:has-text("Cancelar")');
+  await p.click('button:has-text("+ CMJ")'); await p.waitForSelector('.tfm-singles');
+  await p.locator('.tfm-singles input').nth(0).fill('31.6'); await p.locator('.tfm-singles input').nth(1).fill('33.0');
+  const ci = p.locator('.tfm-pairs input'); await ci.nth(0).fill('17.4'); await ci.nth(1).fill('18.5'); await ci.nth(2).fill('14.9'); await ci.nth(3).fill('16.2');
+  console.log('LSI CMJ en vivo (media 14,9/17,4 = 85,6):', await p.locator('.tfm-lsi').first().textContent()); await shot('f6b-cmj-form');
+  await p.click('.modal button:has-text("Guardar test")'); await p.waitForTimeout(700);
+  const cmjCard = p.locator('.card:has(h3:text-is("CMJ"))'); await cmjCard.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+  await cmjCard.locator('.tfm-res').first().screenshot({ path: require('path').join(out, 'f6c-cmj-resultado.png') });
   await shot('f7-evaluacion', true);
   // Readiness
   await p.click('.seg button:text-is("Readiness")'); await p.waitForTimeout(500); await shot('f8-readiness', true);

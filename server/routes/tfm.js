@@ -27,10 +27,10 @@ function attendance(c = cfg()) {
 }
 function readinessData(c = cfg()) {
   const well = db.prepare('SELECT date, score AS value FROM tfm_wellness ORDER BY date').all();
-  // CMJ bilateral: si hay varias medidas el mismo día, la última
+  // CMJ bilateral: media de los 3 saltos (si solo se anotó el mejor salto, ese). Varias medidas el mismo día → la última
   const by = new Map();
   for (const t of db.prepare("SELECT date, values_json FROM tfm_tests WHERE kind='cmj' ORDER BY date, id").all()) {
-    const v = Number(JSON.parse(t.values_json).bil); if (Number.isFinite(v) && v > 0) by.set(t.date, v);
+    const x = JSON.parse(t.values_json), v = Number(x.bil_media ?? x.bil); if (Number.isFinite(v) && v > 0) by.set(t.date, v);
   }
   const cmj = [...by.entries()].map(([date, value]) => ({ date, value }));
   return { well, cmj };

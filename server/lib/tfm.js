@@ -44,14 +44,15 @@ const n = v => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Nu
 function evaluate(kind, values, injured) {
   const t = TESTS[kind]; if (!t) return null;
   const v = values || {}, [L, S] = sideKeys(injured), out = { pairs: [], singles: [], computed: [] };
-  const val = k => (t.rm ? r1(brzycki(n(v[k + '_w']), n(v[k + '_r']))) : n(v[k]));
+  // CMJ: el dato principal (LSI y readiness) es la MEDIA de los 3 saltos; si solo hay mejor salto, se usa ese
+  const val = (k, jump) => (t.rm ? r1(brzycki(n(v[k + '_w']), n(v[k + '_r']))) : jump ? n(v[k + '_media']) ?? n(v[k]) : n(v[k]));
   for (const p of t.pairs) {
-    const d = val(`${p.key}_d`), i = val(`${p.key}_i`), side = { d, i };
+    const d = val(`${p.key}_d`, p.jump), i = val(`${p.key}_i`, p.jump), side = { d, i };
     out.pairs.push({ ...p, d, i, les: side[L], sano: side[S], lsi: p.noLsi ? null : lsiOf(side[L], side[S], p.deficit),
       ...(t.rm ? { w_d: n(v[p.key + '_d_w']), r_d: n(v[p.key + '_d_r']), w_i: n(v[p.key + '_i_w']), r_i: n(v[p.key + '_i_r']) } : {}),
-      ...(p.jump ? { media_d: n(v[p.key + '_d_media']), media_i: n(v[p.key + '_i_media']) } : {}) });
+      ...(p.jump ? { best_d: n(v[p.key + '_d']), best_i: n(v[p.key + '_i']), onlyBest: (n(v[p.key + '_d']) != null && n(v[p.key + '_d_media']) == null) || (n(v[p.key + '_i']) != null && n(v[p.key + '_i_media']) == null) } : {}) });
   }
-  for (const s of t.singles) out.singles.push({ ...s, value: val(s.key), ...(t.rm ? { w: n(v[s.key + '_w']), r: n(v[s.key + '_r']) } : {}), ...(s.jump ? { media: n(v[s.key + '_media']) } : {}) });
+  for (const s of t.singles) out.singles.push({ ...s, value: val(s.key, s.jump), ...(t.rm ? { w: n(v[s.key + '_w']), r: n(v[s.key + '_r']) } : {}), ...(s.jump ? { best: n(v[s.key]), onlyBest: n(v[s.key]) != null && n(v[s.key + '_media']) == null } : {}) });
   if (kind === 'perimetros') {
     const ci = n(v.cintura), ca = n(v.cadera), ta = n(v.talla), pe = n(v.peso);
     out.computed.push({ key: 'icc', label: 'Índice cintura-cadera', unit: '', value: ci && ca ? Math.round(ci / ca * 100) / 100 : null });
