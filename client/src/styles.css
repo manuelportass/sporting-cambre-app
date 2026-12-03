@@ -1294,3 +1294,32 @@ ul.refs li { margin: 4px 0; }
 @keyframes tt-fl { from { opacity: .8; } to { opacity: 0; } }
 @media (max-aspect-ratio: 1/1), (max-width: 760px) { .tt { grid-template-columns: minmax(0, 1fr); } .tt-clock { max-width: min(100%, 44vh); } .tt.full .tt-clock { max-width: min(100%, 52vh); } .tt-num { font-size: clamp(72px, 17vh, 220px); } .tt-num.word { font-size: clamp(40px, 8vh, 110px); } }
 @media (prefers-reduced-motion: reduce) { .tt-flash.on { animation: none; } .tt-clock { transition: none; } }
+
+/* ---------- Tareas · cálculo mental + ejercicio ---------- */
+.tk-h { margin: 4px 0 10px; font: 700 15px var(--head); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.md-cfg { max-width: 760px; }
+.md-start { align-self: flex-start; min-width: 220px; }
+.md-stage { --tt-red: #e4002b; --tt-rest: #1f3b57; background: #f2f2f2; border-radius: 14px; border-top: 10px solid var(--tt-red); min-height: min(76vh, 760px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
+.md-stage.go { background: var(--tt-rest); color: #fff; }
+.md-stage.done { background: #fff; border: 1px solid var(--line); border-top: 10px solid var(--tt-red); justify-content: flex-start; }
+.md-lab { font: 700 clamp(20px, 3.6vh, 34px) var(--head); text-transform: uppercase; letter-spacing: .02em; }
+.md-start-n { font-size: 1.5em; color: #ffd24a; }
+.md-big { font: 800 clamp(110px, 34vh, 340px)/.95 var(--head); letter-spacing: -.02em; font-variant-numeric: tabular-nums; animation: md-pop .25s ease-out; }
+@keyframes md-pop { from { transform: scale(.82); opacity: .3; } to { transform: none; opacity: 1; } }
+.md-sub { font-size: clamp(16px, 2.6vh, 22px); opacity: .8; }
+.md-bar { width: min(520px, 80%); height: 8px; background: rgba(255,255,255,.25); border-radius: 4px; overflow: hidden; }
+.md-bar i { display: block; height: 100%; background: #fff; }
+.md-res { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+.md-reveal { display: flex; gap: 22px; align-items: flex-end; flex-wrap: wrap; justify-content: center; }
+.md-ok { display: flex; flex-direction: column; align-items: center; }
+.md-ok span { font-size: 13px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.md-ok b { font: 800 64px/1 var(--head); color: var(--tt-red); }
+.md-verdict { font: 700 22px var(--head); padding: 8px 16px; border-radius: 10px; }
+.md-verdict.ok { background: #e7f5ea; color: #1f7a3a; }
+.md-verdict.ko { background: #fdecec; color: #b3141f; }
+.md-seq { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.md-chip { display: inline-flex; flex-direction: column; align-items: center; border: 1px solid #d6d6d6; padding: 4px 10px; border-radius: 8px; background: #fff; min-width: 52px; }
+.md-chip b { font: 700 18px var(--head); }
+.md-chip small { color: var(--ink-3); font-size: 11px; }
+.md-chip.st { justify-content: center; font: 800 20px var(--head); background: #111; color: #fff; border-color: #111; }
+.md-btns { gap: 10px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
