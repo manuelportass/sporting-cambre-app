@@ -10,6 +10,7 @@ import ChangePin from '../ChangePin';
 import { Crest } from '../Login';
 import { AcwrChart } from '../../components/charts';
 import { addDays, fmtDate, fmtDateLong, fmtDateTime, fmtNum, todayISO } from '../../lib/format';
+import { TfmHome, TfmProgress } from '../tfm/TfmPlayer';
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const IC = {
@@ -26,11 +27,13 @@ export default function PlayerApp() {
   const profile = useApi('/me/profile');
   const club = useClub();
   const p = profile.data;
+  const tfm = useApi('/tfm/me'); // deportista del TFM: wellness y RPE en Google Forms y «Mi progreso» propio
+  const T = tfm.data?.active ? tfm.data : null;
   // El capitán tiene un apartado más: las multas del equipo
   const nav = [['inicio', 'Inicio', IC.home], ['temporada', 'Mi temporada', IC.season], ['progreso', 'Mi progreso', IC.prog], ...(p?.is_captain ? [['multas', 'Multas', IC.fine]] : []), ['perfil', 'Perfil', IC.user]];
   const main = nav.some(([k]) => k === view.name);
   return <div className="pl">
-    {view.name === 'inicio' ? <HomeScreen p={p} club={club} go={go} /> :
+    {view.name === 'inicio' ? <HomeScreen p={p} club={club} go={go} tfm={T} /> :
       <div className="pl-top slim"><div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
         {!main ? <button className="pl-back" onClick={() => go('inicio')}>← Volver</button> : <div className="row" style={{ flexWrap: 'nowrap', gap: 8 }}><Crest size={30} /><b className="pl-title">{nav.find(([k]) => k === view.name)?.[1]}</b></div>}
         {p && <Avatar name={p.full_name} fileId={p.photo_file_id} />}</div></div>}
@@ -41,7 +44,7 @@ export default function PlayerApp() {
       {view.name === 'dolor' && <PainForm go={go} />}
       {view.name === 'ok' && <Saved view={view} go={go} />}
       {view.name === 'temporada' && <Season />}
-      {view.name === 'progreso' && <Progress />}
+      {view.name === 'progreso' && (T ? <TfmProgress Ring={Ring} /> : <Progress />)}
       {view.name === 'registros' && <History />}
       {view.name === 'perfil' && <Profile p={p} go={go} />}
       {view.name === 'multas' && p?.is_captain && <CaptainFines />}
@@ -101,7 +104,7 @@ function CaptainFines() {
 }
 
 // Inicio: escudo y club, saludo, accesos rápidos justo debajo y la foto del jugador abajo a la izquierda
-function HomeScreen({ p, club, go }) {
+function HomeScreen({ p, club, go, tfm }) {
   const [broken, setBroken] = useState(false);
   const src = p?.photo_file_id && !broken ? fileUrl(p.photo_file_id) : null;
   const first = p?.nickname?.trim() || (p?.first_name || '').split(' ')[0];
@@ -110,7 +113,7 @@ function HomeScreen({ p, club, go }) {
       <div className="pl-hero-top"><Crest size={34} /><span>{club.name}</span></div>
       <div className="hello">Hola, <span>{first}</span></div><small>{fmtDateLong(todayISO())}</small>
     </div>
-    <div className="pl-home-actions"><HomeView go={go} /><SetupCard /></div>
+    <div className="pl-home-actions">{tfm ? <TfmHome t={tfm} Icon={Icon} IC={IC} /> : <HomeView go={go} />}<SetupCard /></div>
     <div className="pl-home-photo">
       <i className="deco d1" aria-hidden="true" /><i className="deco d2" aria-hidden="true" />
       <span className="pl-home-crest" aria-hidden="true"><Crest size={150} /></span>

@@ -67,10 +67,11 @@ function eligible(date, noticeAt) {
       JOIN players p ON p.id=u.player_id JOIN categories c ON c.id=p.category_id
     WHERE u.role='player' AND u.active=1 AND p.active=1 AND c.code='senior' AND u.created_at <= @notice
       AND (p.joined_at IS NULL OR p.joined_at <= @d)
+      AND p.id != @tfm
       AND NOT EXISTS (SELECT 1 FROM injuries i WHERE i.player_id=p.id AND i.injury_date <= @d
         AND (i.status!='completada' OR (i.closed_at IS NOT NULL AND substr(i.closed_at,1,10) >= @d)))
       AND NOT EXISTS (SELECT 1 FROM team_attendance a JOIN team_sessions t ON t.id=a.session_id
-        WHERE a.player_id=p.id AND t.date=@d AND a.status IN ('ausente','justificada','lesionado'))`).all({ d: date, notice: sqlUtc(noticeAt) });
+        WHERE a.player_id=p.id AND t.date=@d AND a.status IN ('ausente','justificada','lesionado'))`).all({ d: date, notice: sqlUtc(noticeAt), tfm: settings().tfm?.player_id || -1 }); // el deportista del TFM no tiene multas del primer equipo
 }
 // Primer registro de RPE de la sesión de ese día (los rellenos automáticos no cuentan)
 const firstRpe = (pid, date) => db.prepare(`SELECT MIN(created_at) AS at FROM load_entries WHERE player_id=? AND date=? AND kind='colectivo' AND notes!='Relleno automático'`).get(pid, date).at;

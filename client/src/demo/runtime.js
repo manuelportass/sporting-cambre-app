@@ -7,6 +7,7 @@ import gym from '../../../server/routes/gym.js';
 import injuries from '../../../server/routes/injuries.js';
 import team from '../../../server/routes/team.js';
 import player from '../../../server/routes/player.js';
+import tfm from '../../../server/routes/tfm.js';
 import { Router } from './shims/express.js';
 import { files, fileUrls, saveDbBytes, persistent, resetAll } from './storage.js';
 import { VIRTUAL } from './shims/fs.js';
@@ -19,6 +20,7 @@ app.use('/gym', gym.router);
 app.use('/injuries', injuries.router);
 app.use('/team', team.router);
 app.use('/me', player.router);
+app.use('/tfm', tfm.router);
 
 let sid = null;
 try { sid = localStorage.getItem('scpf-demo-sid'); } catch { /* sin almacenamiento */ }

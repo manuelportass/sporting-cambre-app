@@ -46,6 +46,7 @@ function createApp() {
   app.use('/api/team', require('./routes/team').router);
   app.use('/api/me', require('./routes/player').router);
   app.use('/api/push', require('./routes/push').router);
+  app.use('/api/tfm', require('./routes/tfm').router);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada.' }));
 
   // Interfaz compilada

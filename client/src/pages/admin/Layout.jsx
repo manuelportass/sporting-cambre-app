@@ -34,6 +34,7 @@ export default function AdminLayout() {
         <L to="/lesiones">Lesiones</L>
         <L to="/primer-equipo">Primer equipo</L>
         <L to="/tareas">Tareas</L>
+        <L to="/tfm">TFM</L>
         <div className="nav-group">Sistema</div>
         <L to="/configuracion">Configuración</L></>}
       </nav>

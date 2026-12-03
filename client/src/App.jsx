@@ -8,6 +8,7 @@ import AdminLayout from './pages/admin/Layout';
 import Tasks from './pages/tasks/Tasks';
 import TestTimer from './pages/tasks/TestTimer';
 import MathDual from './pages/tasks/MathDual';
+import Tfm from './pages/tfm/Tfm';
 import Home from './pages/admin/Home';
 import Players from './pages/admin/Players';
 import PlayerProfile from './pages/admin/PlayerProfile';
@@ -119,6 +120,7 @@ export default function App() {
               <Route path="tareas" element={<Tasks />} />
               <Route path="tareas/cronometro-tests" element={<TestTimer />} />
               <Route path="tareas/calculo-mental" element={<MathDual />} />
+              <Route path="tfm" element={<Tfm />} />
               <Route path="primer-equipo" element={<TeamHub />} />
               <Route path="primer-equipo/jugadores" element={<TeamDashboard />} />
               <Route path="primer-equipo/martes" element={<PostMatch />} />

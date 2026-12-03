@@ -1323,3 +1323,48 @@ ul.refs li { margin: 4px 0; }
 .md-chip small { color: var(--ink-3); font-size: 11px; }
 .md-chip.st { justify-content: center; font: 800 20px var(--head); background: #111; color: #fff; border-color: #111; }
 .md-btns { gap: 10px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- Módulo TFM ---------- */
+.tfm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.tfm-ses { display: flex; flex-direction: column; gap: 8px; border-left: 4px solid #2e9e4f; }
+.tfm-ses.miss { border-left-color: #d6262f; opacity: .85; }
+.tag.ok { background: #e7f5ea; color: #1f7a3a; } .tag.bad { background: #fdecec; color: #b3141f; }
+.tfm-ex td, .tfm-ex th { padding: 6px 8px; }
+.tfm-exf { display: flex; flex-direction: column; gap: 6px; }
+.tfm-exr { display: grid; grid-template-columns: minmax(160px, 2fr) 64px 80px 90px 64px minmax(100px, 1.2fr) 28px; gap: 6px; align-items: center; }
+.tfm-exr.head { font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
+.tfm-exr input { width: 100%; min-width: 0; padding: 7px 8px; }
+.tfm-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tfm-res { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tfm-res:first-of-type { border-top: 0; padding-top: 0; }
+.tfm-rt th.les, .tfm-rt td.les { background: #fff4f4; }
+.tfm-rt tr.calc td { border-top: 1px dashed var(--line); }
+.tfm-singles { display: flex; flex-wrap: wrap; gap: 12px; }
+.tfm-pairs { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: #fff; }
+.tfm-pr { display: grid; grid-template-columns: minmax(130px, 1.1fr) 1fr 1fr 64px; gap: 8px; align-items: center; }
+.tfm-pr.head { font: 700 12.5px var(--head); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+.tfm-pl { font-weight: 600; font-size: 14px; } .tfm-pl small { color: var(--ink-3); font-weight: 400; }
+.tfm-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tfm-wr { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.tfm-wr input { width: 100%; min-width: 0; max-width: 100px; padding: 7px 8px; font-size: 15px; }
+.tfm-wr small, .tfm-rm { color: var(--ink-3); font-size: 11.5px; }
+.tfm-lsi { font: 700 15px var(--head); text-align: right; }
+.tfm-notif { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.rd-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 4px; }
+.rd-leg span { display: inline-flex; align-items: center; gap: 6px; } .rd-leg i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.rd-today { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 12px; border-left: 6px solid var(--c); align-items: stretch; }
+.rd-g { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.rd-g span { font-size: 13px; color: var(--ink-3); } .rd-g b { font: 800 34px/1 var(--head); color: var(--c); text-transform: uppercase; }
+.rd-ind { border-radius: 12px; background: #f7f7f4; border-top: 4px solid var(--c); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.rd-l { font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); }
+.rd-ind b { font: 800 26px/1.1 var(--head); } .rd-pct { font: 800 18px var(--head); color: var(--c); }
+.rd-tag { display: inline-block; padding: 3px 10px; border-radius: 999px; font: 700 12.5px var(--head); text-transform: uppercase; color: #fff; background: var(--c); }
+@media (max-width: 700px) { .tfm-exr { grid-template-columns: 1fr 1fr 1fr; } .tfm-exr.head { display: none; } .tfm-exr input:first-child { grid-column: 1 / -1; }
+  .tfm-pr { grid-template-columns: 1fr 1fr; } .tfm-pr .tfm-pl { grid-column: 1 / -1; } .tfm-pr.head span:first-child, .tfm-pr.head span:last-child { display: none; }
+  .tfm-notif, .rd-today { grid-template-columns: 1fr; } }
+.tfm-ext { font-size: 11px !important; opacity: .7; margin-top: 2px; }
+/* TFM · jugador: botones a los formularios (enlaces) y tablas de tests en el móvil */
+a.qtile { text-decoration: none; color: inherit; }
+.qtiles.n2 { grid-template-columns: 1fr 1fr; }
+.tfm-rt td.n, .tfm-rt th.n { white-space: nowrap; }
+@media (max-width: 600px) { .tfm-rt { font-size: 13px; } .tfm-rt td, .tfm-rt th { padding: 6px 5px; } .tfm-rt td:first-child { min-width: 96px; } }

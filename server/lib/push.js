@@ -59,7 +59,9 @@ function pendingUsers(kind, date) {
   const rows = db.prepare(`SELECT u.id AS user_id, u.player_id FROM users u WHERE u.role='player' AND u.active=1 AND u.player_id IS NOT NULL
     AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id=u.id)`).all();
   const openInj = pid => db.prepare("SELECT id FROM injuries WHERE player_id=? AND status!='completada' LIMIT 1").get(pid);
+  const tfmPid = settings().tfm?.player_id; // el deportista del TFM solo recibe los avisos del TFM
   return rows.filter(r => {
+    if (tfmPid && r.player_id === tfmPid) return false;
     const inj = openInj(r.player_id);
     if (kind === 'eva') return inj && !db.prepare('SELECT 1 FROM injury_pain WHERE injury_id=? AND date=?').get(inj.id, date);
     if (inj) return false; // lesionado: solo recibe el aviso de EVA
@@ -111,6 +113,27 @@ async function tick(now = madridNow()) {
     if (kind !== 'wellness' && !training) continue;
     if (n[kind]?.enabled && n[kind].time === now.time) out.push({ kind, ...(await sendReminder(kind, now.date)) });
   }
+  try { out.push(...(await tfmTick(now, s))); } catch (e) { console.error('Avisos TFM', e); }
+  return out;
+}
+// TFM: avisos al deportista con el enlace del formulario de Google (wellness y RPE se rellenan fuera de la app)
+const TFM_MSG = {
+  tfm_wellness: (c) => ({ title: 'Wellness de hoy', body: '¿Cómo te encuentras hoy? Rellena tu wellness (1 minuto).', url: c.wellnessUrl }),
+  tfm_rpe: (c) => ({ title: 'RPE de la sesión', body: '¿Qué tal la sesión? Registra tu RPE de hoy.', url: c.rpeUrl }),
+};
+async function tfmTick(now, s = settings()) {
+  const c = s.tfm, out = [];
+  if (!c?.player_id) return out;
+  const wd = isoWeekday(now.date);
+  const due = [['tfm_wellness', c.wellnessReminder, c.wellnessTime, c.wellnessDays], ['tfm_rpe', c.rpeReminder, c.rpeTime, c.rpeDays]]
+    .filter(([, on, time, days]) => on !== false && time === now.time && (days || []).includes(wd));
+  for (const [kind] of due) {
+    if (db.prepare('SELECT 1 FROM push_log WHERE kind=? AND date=? AND user_id IS NULL').get(kind, now.date)) continue;
+    let sent = 0;
+    for (const u of db.prepare("SELECT id FROM users WHERE role='player' AND active=1 AND player_id=?").all(c.player_id)) sent += await sendToUser(u.id, { ...TFM_MSG[kind](c), tag: `${kind}-${now.date}` });
+    db.prepare('INSERT INTO push_log(kind,date,user_id,sent) VALUES (?,?,NULL,?)').run(kind, now.date, sent);
+    out.push({ kind, sent });
+  }
   return out;
 }
 function start() {
@@ -118,4 +141,4 @@ function start() {
   const t = setInterval(() => { tick().catch(e => console.error('Avisos push', e)); }, 60 * 1000);
   t.unref();
 }
-module.exports = { publicKey, sendToUser, sendReminder, pendingUsers, tick, start, madridNow, MSG };
+module.exports = { publicKey, sendToUser, sendReminder, pendingUsers, tick, tfmTick, start, madridNow, MSG };

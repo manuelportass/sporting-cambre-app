@@ -464,6 +464,12 @@ const DEFAULT_SETTINGS = {
   notifications: { enabled: true, wellness: { enabled: true, time: '17:00' }, rpe: { enabled: true, time: '22:00' }, eva: { enabled: true, time: '22:00' } },
   // Multas por no registrar el RPE en las 24 h siguientes al aviso (desde la fecha de inicio)
   // amount = RPE no completado · amountLate = RPE entregado fuera de plazo
+  // TFM: un deportista; avisos con enlace a Google Forms (no se rellenan en la app)
+  tfm: { player_id: null, startDate: null, injuredSide: 'derecha', injury: '', surgeryDate: null,
+    wellnessUrl: 'https://forms.gle/odXd1B19XcWjfWgW7', rpeUrl: 'https://forms.gle/Lt6PFTvBdUk16Z8V6',
+    wellnessReminder: true, wellnessTime: '09:00', wellnessDays: [1, 2, 3, 4, 5, 6, 7],
+    rpeReminder: true, rpeTime: '22:00', rpeDays: [1, 3, 4],
+    readiness: { n: 5, min: 3, wellAmber: -10, wellRed: -20, cmjAmber: -5, cmjRed: -10 } },
   fines: { enabled: true, startDate: '2026-11-02', amount: 2, amountLate: 2, reminder: true, reminderHours: 23, fineHours: 24,
     // Wellness: martes, jueves y viernes, antes de las 14:00 (aviso a las 13:00). startDate se fija al instalar la mejora.
     wellness: { enabled: true, startDate: null, days: [2, 4, 5], deadline: '14:00', reminder: true, reminderTime: '13:00', amount: 2, amountLate: 2 } },
@@ -641,6 +647,20 @@ for (const t of db.prepare("SELECT id, fields FROM test_types WHERE family='salt
 }
 // Una sola vez: los tests de lesionados con lado derecho/izquierdo pasan a los tests del jugador (registro único)
 if (!getSetting.get('_m_injtests_team')) { require('./lib/injtests').migrateLegacy(db); putSetting.run('_m_injtests_team', '1'); }
+
+// MÓDULO TFM: sesiones, wellness (puntuación combinada que introduce el preparador) y tests de un deportista
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tfm_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, title TEXT, attended INTEGER NOT NULL DEFAULT 1,
+    exercises TEXT NOT NULL DEFAULT '[]', notes TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT);
+  CREATE INDEX IF NOT EXISTS idx_tfm_sessions_date ON tfm_sessions(date);
+  CREATE TABLE IF NOT EXISTS tfm_wellness (
+    date TEXT PRIMARY KEY, score REAL NOT NULL, notes TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE TABLE IF NOT EXISTS tfm_tests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, kind TEXT NOT NULL, values_json TEXT NOT NULL, notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT);
+  CREATE INDEX IF NOT EXISTS idx_tfm_tests ON tfm_tests(kind, date);
+`);
 
 // Una sola vez: las multas de wellness empiezan a contar desde el día siguiente a instalar la mejora (nunca hacia atrás)
 if (!getSetting.get('_m_fines_wellness')) {
