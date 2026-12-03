@@ -5,6 +5,8 @@ import { Loading } from './components/ui';
 import Login from './pages/Login';
 import Setup from './pages/Setup';
 import AdminLayout from './pages/admin/Layout';
+import Tasks from './pages/tasks/Tasks';
+import TestTimer from './pages/tasks/TestTimer';
 import Home from './pages/admin/Home';
 import Players from './pages/admin/Players';
 import PlayerProfile from './pages/admin/PlayerProfile';
@@ -113,6 +115,8 @@ export default function App() {
               <Route path="gimnasio/franja/:slotId" element={<SlotAttendance />} />
               <Route path="lesiones" element={<InjuryDashboard />} />
               <Route path="lesiones/:id" element={<InjuryDetail />} />
+              <Route path="tareas" element={<Tasks />} />
+              <Route path="tareas/cronometro-tests" element={<TestTimer />} />
               <Route path="primer-equipo" element={<TeamHub />} />
               <Route path="primer-equipo/jugadores" element={<TeamDashboard />} />
               <Route path="primer-equipo/martes" element={<PostMatch />} />

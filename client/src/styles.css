@@ -1256,3 +1256,41 @@ ul.refs li { margin: 4px 0; }
 /* Wellness: hoy frente a la media de 4 semanas */
 .ck-diff { justify-self: center; display: flex; flex-direction: column; align-items: center; line-height: 1.05; font: 700 15px var(--head); color: #fff; background: var(--c); border-radius: 8px; padding: 4px 8px; min-width: 50px; }
 .ck-diff small { font: 600 10px var(--body, inherit); opacity: .9; }
+
+/* ---------- Tareas · cronómetro de tests (estética del artefacto: esfera grande, rojo señal, azul de descanso) ---------- */
+.tt { --tt-red: #e4002b; --tt-rest: #1f3b57; --tt-ink: #111; position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: clamp(20px, 4vw, 56px); background: #fff; border: 1px solid var(--line); border-top: 10px solid var(--tt-red); border-radius: 14px; padding: clamp(16px, 3vh, 32px) clamp(16px, 3vw, 40px); overflow: hidden; }
+.tt.full { border-radius: 0; border: 0; border-top: 10px solid var(--tt-red); height: 100vh; }
+.tt-side { display: grid; gap: clamp(14px, 3vh, 26px); align-content: center; }
+.tt-row { display: flex; gap: 10px; width: 100%; }
+.tt-row button { flex: 1; }
+.tt button { font: 700 clamp(17px, 2.2vw, 22px) var(--head); text-transform: uppercase; letter-spacing: .02em; min-height: clamp(52px, 9vh, 72px); padding: 0 16px; border: 2px solid var(--tt-ink); background: transparent; color: var(--tt-ink); cursor: pointer; border-radius: 0; }
+.tt button[aria-pressed=true] { background: var(--tt-ink); color: #fff; }
+.tt button:focus-visible { outline: 3px solid var(--tt-red); outline-offset: 2px; }
+.tt .tt-main { flex: 2; min-height: clamp(64px, 14vh, 110px); font-size: clamp(22px, 3vw, 32px); background: var(--tt-red); border-color: var(--tt-red); color: #fff; }
+.tt .tt-main.pause { background: var(--tt-ink); border-color: var(--tt-ink); color: #fff; }
+.tt .tt-full { min-height: 44px; font-size: 15px; border-width: 1px; border-color: var(--line); color: var(--ink-3); }
+.tt-clock { position: relative; aspect-ratio: 1; width: 100%; max-width: min(100%, calc(100vh - 220px)); min-width: 220px; justify-self: center; border-radius: 50%; background: #f2f2f2; color: var(--tt-ink); transition: background .2s; }
+.tt.full .tt-clock { max-width: min(100%, calc(100vh - 70px)); }
+.tt-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.tt-track { fill: none; stroke: #d6d6d6; stroke-width: 9; }
+.tt-prog { fill: none; stroke: var(--tt-ink); stroke-width: 9; }
+.tt-readout { position: absolute; inset: 12%; display: grid; place-content: center; text-align: center; gap: 2px; }
+.tt-phase { font: 700 clamp(18px, 3.5vh, 30px) var(--head); text-transform: uppercase; }
+.tt-num { font: 800 clamp(84px, 26vh, 260px)/.95 var(--head); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.tt-num.word { font-size: clamp(44px, 11vh, 120px); line-height: 1.05; }
+.tt-sub { color: #5f5f5f; font-size: clamp(16px, 2.6vh, 22px); }
+.tt-clock[data-phase=go], .tt-clock[data-phase=rest] { color: #fff; }
+.tt-clock[data-phase=go] { background: var(--tt-red); }
+.tt-clock[data-phase=rest] { background: var(--tt-rest); }
+.tt-clock[data-phase=go] .tt-prog, .tt-clock[data-phase=rest] .tt-prog { stroke: #fff; }
+.tt-clock[data-phase=go] .tt-track, .tt-clock[data-phase=rest] .tt-track { stroke: rgba(255,255,255,.28); }
+.tt-clock[data-phase=go] .tt-sub, .tt-clock[data-phase=rest] .tt-sub { color: rgba(255,255,255,.85); }
+.tt-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-steps li { border: 1px solid #d6d6d6; padding: 6px 12px; font-size: 15px; white-space: nowrap; }
+.tt-steps li.now { background: var(--tt-ink); color: #fff; border-color: var(--tt-ink); }
+.tt-steps li.ok { color: #8a8a8a; text-decoration: line-through; }
+.tt-flash { position: absolute; inset: 0; background: var(--tt-red); opacity: 0; pointer-events: none; }
+.tt-flash.on { animation: tt-fl .5s ease-out; }
+@keyframes tt-fl { from { opacity: .8; } to { opacity: 0; } }
+@media (max-aspect-ratio: 1/1), (max-width: 760px) { .tt { grid-template-columns: minmax(0, 1fr); } .tt-clock { max-width: min(100%, 44vh); } .tt.full .tt-clock { max-width: min(100%, 52vh); } .tt-num { font-size: clamp(72px, 17vh, 220px); } .tt-num.word { font-size: clamp(40px, 8vh, 110px); } }
+@media (prefers-reduced-motion: reduce) { .tt-flash.on { animation: none; } .tt-clock { transition: none; } }
