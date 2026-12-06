@@ -57,9 +57,13 @@ export function AcwrChart({ series, bands, height = 220 }) {
       <XAxis dataKey="date" tickFormatter={fmtShort} {...axis} minTickGap={20} />
       <YAxis {...axis} width={40} domain={[0, Math.ceil(max * 2) / 2]} />
       <Tooltip content={({ active, payload }) => active && payload?.length ? <TipBox title={fmtShort(payload[0].payload.date)} rows={[
-        ['ACWR', payload[0].payload.acwr === null ? 'No calculable' : fmtNum(payload[0].payload.acwr, 2), COLOR_HEX[payload[0].payload.acwrColor]]]} /> : null} />
+        ['ACWR', payload[0].payload.acwr === null ? 'Sin datos suficientes' : `${fmtNum(payload[0].payload.acwr, 2)}${payload[0].payload.estimated ? ' (estimado)' : ''}`, COLOR_HEX[payload[0].payload.acwrColor]],
+        ...(payload[0].payload.estimated && payload[0].payload.acwr !== null ? [['Sesiones sin RPE', 'estimadas con su media', '#9a9b95']] : [])]} /> : null} />
+      {/* Punto relleno = calculado con todos los RPE; punto hueco = estimado (alguna sesión sin RPE en la ventana) */}
       <Line isAnimationActive={false} dataKey="acwr" name="ACWR" stroke="#111511" strokeWidth={2} connectNulls={false}
-        dot={p => p.payload.acwr === null ? null : <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill={COLOR_HEX[p.payload.acwrColor]} stroke="#fff" strokeWidth={2} />} />
+        dot={p => p.payload.acwr === null ? null : p.payload.estimated
+          ? <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill="#fff" stroke={COLOR_HEX[p.payload.acwrColor]} strokeWidth={2} />
+          : <circle key={p.index} cx={p.cx} cy={p.cy} r={4} fill={COLOR_HEX[p.payload.acwrColor]} stroke="#fff" strokeWidth={2} />} />
     </LineChart>
   </ResponsiveContainer>;
 }

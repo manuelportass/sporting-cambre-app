@@ -401,7 +401,7 @@ r.get('/dashboard', h((req, res) => {
       availability: T.availability(p, date),
       attendance: { sessions: sessions28.length, marked, presentes, pct: marked ? Math.round((presentes / marked) * 100) : null },
       lastRpe, wellness, wellnessToday: todayWell,
-      indicators: ind, trend: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, acwr: x.acwr })),
+      indicators: ind, trend: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, acwr: x.acwr, estimated: x.estimated || 0 })),
       missing,
       stats: seasonStats(p.id, season),
       postMatch: pmBy.get(p.id) || null,

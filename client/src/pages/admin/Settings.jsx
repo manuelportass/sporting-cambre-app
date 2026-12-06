@@ -167,9 +167,17 @@ function LoadCfg({ s, reload }) {
       <div className="inline-fields">
         <Field label="Ventana aguda (días)"><input {...num('acuteDays')} /></Field><Field label="Ventana crónica (días)"><input {...num('chronicDays')} /></Field>
         <Field label="Exposición mínima crónica (días)"><input {...num('minChronicDays')} /></Field>
-        <Field label="RPE de los partidos" hint="carga = minutos × RPE"><input {...num('matchRpe')} max={10} /></Field><Field label="Pendientes tolerados en la crónica"><input {...num('maxMissingChronic')} /></Field>
+        <Field label="RPE de los partidos" hint="carga = minutos × RPE"><input {...num('matchRpe')} max={10} /></Field>{l.missingMode === 'estricto' && <Field label="Pendientes tolerados en la crónica"><input {...num('maxMissingChronic')} /></Field>}
         {l.method === 'ewma' && <><Field label="N EWMA aguda"><input {...num('ewmaAcuteDays')} /></Field><Field label="N EWMA crónica"><input {...num('ewmaChronicDays')} /></Field></>}
       </div>
+      <Field label="Sesiones sin RPE (no marcadas como ausencia)"><select value={l.missingMode || 'imputar'} onChange={e => setL({ ...l, missingMode: e.target.value })}>
+        <option value="imputar">Estimarlas con la media de sus sesiones completadas (recomendado)</option>
+        <option value="conocidos">Usar solo los días con dato (crónica = últimos 28 días con dato)</option>
+        <option value="estricto">Estricto: cualquier RPE pendiente anula el ACWR (método anterior)</option></select></Field>
+      {(l.missingMode || 'imputar') !== 'estricto' && <div className="inline-fields">
+        <Field label="Mínimo de sesiones con RPE · última semana (%)"><input type="number" min="0" max="100" value={Math.round((l.minCompletedAcute ?? 0.5) * 100)} onChange={e => setL({ ...l, minCompletedAcute: Number(e.target.value) / 100 })} /></Field>
+        <Field label="Mínimo de sesiones con RPE · 4 semanas (%)"><input type="number" min="0" max="100" value={Math.round((l.minCompletedChronic ?? 0.7) * 100)} onChange={e => setL({ ...l, minCompletedChronic: Number(e.target.value) / 100 })} /></Field>
+      </div>}
       <ErrorBox error={sl.err} /><div className="row"><button className="btn primary" onClick={() => sl.save(l)}>Guardar método</button><button className="btn ghost" onClick={sl.reset}>Restaurar</button></div>
       <hr className="sep" /><h3>Días de entrenamiento colectivo</h3>
       <div className="row">{WEEKDAYS.slice(1).map((d, i) => <label key={d} className="check"><input type="checkbox" checked={days.includes(i + 1)} onChange={e => setDays(e.target.checked ? [...days, i + 1].sort() : days.filter(x => x !== i + 1))} />{d}</label>)}</div>

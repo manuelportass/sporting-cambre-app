@@ -95,6 +95,9 @@ function validateSetting(key, v) {
     oneOf(v.method, ['rolling', 'ewma'], 'Método');
     for (const k of ['acuteDays', 'chronicDays', 'minChronicDays', 'ewmaAcuteDays', 'ewmaChronicDays']) num(v[k], k, { min: 1, max: 120, required: true, int: true });
     num(v.maxMissingChronic, 'Registros pendientes tolerados', { min: 0, max: 28, int: true, required: true });
+    if (v.missingMode != null) oneOf(v.missingMode, ['imputar', 'conocidos', 'estricto'], 'RPE que faltan');
+    if (v.minCompletedAcute != null) num(v.minCompletedAcute, 'Sesiones completadas (semana)', { min: 0, max: 1, required: true });
+    if (v.minCompletedChronic != null) num(v.minCompletedChronic, 'Sesiones completadas (4 semanas)', { min: 0, max: 1, required: true });
     if (v.minChronicDays > v.chronicDays) throw bad('La exposición mínima no puede superar la ventana crónica.');
     if (v.acuteDays >= v.chronicDays) throw bad('La ventana aguda debe ser menor que la crónica.');
     num(v.matchRpe ?? 10, 'RPE de los partidos', { min: 0, max: 10, required: true });

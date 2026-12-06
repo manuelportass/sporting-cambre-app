@@ -425,7 +425,12 @@ const DEFAULT_SETTINGS = {
     acuteDays: 7,
     chronicDays: 28,
     minChronicDays: 21,         // exposición mínima para considerar válida la carga crónica
-    maxMissingChronic: 0,       // registros pendientes tolerados en la ventana crónica
+    maxMissingChronic: 0,       // registros pendientes tolerados en la ventana crónica (solo modo «estricto»)
+    // RPE que faltan: 'imputar' (cada sesión sin RPE se estima con la media de sus sesiones completadas),
+    // 'conocidos' (solo los días con dato) o 'estricto' (cualquier pendiente anula el cálculo)
+    missingMode: 'imputar',
+    minCompletedAcute: 0.5,     // proporción mínima de sesiones con RPE en la última semana
+    minCompletedChronic: 0.7,   // y en las últimas 4 semanas
     ewmaAcuteDays: 7,
     ewmaChronicDays: 28,
     matchRpe: 10,               // RPE fijo de los partidos: carga = minutos jugados × 10

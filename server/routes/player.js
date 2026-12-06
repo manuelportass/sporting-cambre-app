@@ -211,7 +211,7 @@ r.get('/load', h((req, res) => {
   const series = T.playerSeries(pid(req), L.addDays(to, -41), to);
   // Carga semanal (lunes–domingo) y diaria; el ACWR solo si está habilitado
   res.json({
-    series: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, state: x.state, acute: x.acute, ...(s.playerView.showAcwr ? { acwr: x.acwr, acwrColor: L.acwrColor(x.acwr, s.acwrBands) } : {}) })),
+    series: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, state: x.state, acute: x.acute, ...(s.playerView.showAcwr ? { acwr: x.acwr, acwrColor: L.acwrColor(x.acwr, s.acwrBands), estimated: x.estimated || 0 } : {}) })),
     showAcwr: s.playerView.showAcwr, unit: series[0]?.unit,
   });
 }));
@@ -290,7 +290,7 @@ r.get('/progress', h((req, res) => {
       const ser = T.playerSeries(pid(req), L.addDays(t, -7 * 10 + 1), t);
       const lastV = [...ser].reverse().find(x => x.acwr != null) || null;
       out.load.acwr = {
-        series: ser.map(x => ({ date: x.date, acwr: x.acwr ?? null, acwrColor: L.acwrColor(x.acwr, s.acwrBands) })),
+        series: ser.map(x => ({ date: x.date, acwr: x.acwr ?? null, acwrColor: L.acwrColor(x.acwr, s.acwrBands), estimated: x.estimated || 0 })),
         current: lastV ? { date: lastV.date, value: lastV.acwr, color: L.acwrColor(lastV.acwr, s.acwrBands), acute: lastV.acute, chronic: lastV.chronic } : null,
         bands: s.acwrBands, unit: ser[0]?.unit,
       };

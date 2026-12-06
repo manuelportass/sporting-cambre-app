@@ -88,3 +88,21 @@ test('wellness respeta la dirección de cada ítem', () => {
   assert.equal(w2.total, 0);
   assert.equal(w2.color, 'rojo');
 });
+
+// Sesiones sin RPE (no marcadas como ausencia): modos tolerantes
+test('ACWR con sesiones sin RPE: estricto lo anula; imputar y conocidos lo calculan marcado como estimado', () => {
+  const entries = [], expected = [];
+  for (let d = '2026-09-07'; d <= '2026-12-06'; d = L.addDays(d, 1)) {
+    const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    if ([1, 2, 4, 5].includes(wd)) { if (wd === 2 && d >= '2026-11-23') expected.push(d); else entries.push({ date: d, load_au: 360 }); }
+    if (wd === 0) entries.push({ date: d, load_au: 600 });
+  }
+  const base = { method: 'rolling', acuteDays: 7, chronicDays: 28, minChronicDays: 21, maxMissingChronic: 0 };
+  const last = m => L.computeSeries({ entries, expectedDates: expected, from: '2026-12-06', to: '2026-12-06', cfg: { ...base, missingMode: m } })[0];
+  assert.equal(last('estricto').acwr, null);
+  const im = last('imputar'); assert.ok(im.acwr > 0.95 && im.acwr < 1.05, String(im.acwr)); assert.ok(im.estimated > 0);
+  assert.ok(last('conocidos').acwr != null);
+  // Con demasiadas sesiones sin RPE no se calcula (gris, no rojo)
+  const many = L.computeSeries({ entries: entries.filter(e => e.date < '2026-11-16' || new Date(e.date + 'T12:00:00Z').getUTCDay() === 0), expectedDates: [...expected, ...entries.filter(e => e.date >= '2026-11-16' && new Date(e.date + 'T12:00:00Z').getUTCDay() !== 0).map(e => e.date)], from: '2026-12-06', to: '2026-12-06', cfg: { ...base, missingMode: 'imputar' } })[0];
+  assert.equal(many.acwr, null); assert.ok(many.reasons.some(r => /Pocas sesiones con RPE/.test(r)));
+});
