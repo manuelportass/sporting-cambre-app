@@ -33,12 +33,12 @@ r.get('/team-fines', h((req, res) => {
   const s = settings();
   const list = db.prepare(`SELECT f.id, f.player_id, f.date, f.kind, f.subtype, f.reason, f.amount, f.deadline, f.rpe_at, f.status, f.note, f.resolved_at, f.paid_by,
       p.first_name, p.last_name, p.nickname, p.photo_file_id
-    FROM fines f JOIN players p ON p.id=f.player_id WHERE f.status != 'anulada' ORDER BY f.date DESC, p.last_name`).all() // el capitán no ve las anuladas
+    FROM fines f JOIN players p ON p.id=f.player_id ORDER BY f.date DESC, p.last_name`).all()
     .map(f => ({ ...f, player_name: `${f.first_name} ${f.last_name}`.trim(), weekday: WD[isoWeekday(f.date)] }));
   res.json({ config: { ...F.cfg(s), wellness: F.cfgW(s) }, list });
 }));
 
-// Capitán: marcar una multa como pagada (o deshacerlo si la marcó él). Anular solo puede el preparador.
+// Capitán: marcar una multa como pagada (o deshacerlo si la marcó él).
 r.post('/team-fines/:id/paid', h((req, res) => {
   const me = db.prepare('SELECT is_captain, first_name, last_name FROM players WHERE id=?').get(pid(req));
   if (!me?.is_captain) throw new HttpError(403, 'Solo el capitán puede gestionar el cobro de las multas.');
@@ -53,6 +53,28 @@ r.post('/team-fines/:id/paid', h((req, res) => {
     if (f.status !== 'pendiente') throw bad('Solo se pueden marcar como pagadas las multas pendientes.');
     db.prepare("UPDATE fines SET status='pagada', resolved_at=datetime('now'), paid_by=? WHERE id=?").run(by, f.id);
     audit('fine', f.id, 'status:pagada', f, { status: 'pagada', by }, req.user.id);
+  }
+  res.json({ ok: true });
+}));
+
+// Capitán: anular una multa pendiente indicando el motivo (o deshacer una anulación que hizo él).
+// El preparador ve quién la anuló y por qué, y puede reabrirla.
+r.post('/team-fines/:id/void', h((req, res) => {
+  const me = db.prepare('SELECT is_captain, first_name, last_name FROM players WHERE id=?').get(pid(req));
+  if (!me?.is_captain) throw new HttpError(403, 'Solo el capitán puede anular multas.');
+  const f = db.prepare('SELECT * FROM fines WHERE id=?').get(req.params.id);
+  if (!f) throw notFound();
+  const by = `capitán (${`${me.first_name} ${me.last_name}`.trim()})`;
+  if (req.body?.undo) {
+    if (f.status !== 'anulada' || !String(f.paid_by || '').startsWith('capitán')) throw bad('Solo puedes deshacer las anulaciones que hayas hecho tú.');
+    db.prepare("UPDATE fines SET status='pendiente', resolved_at=NULL, paid_by=NULL, note=NULL WHERE id=?").run(f.id);
+    audit('fine', f.id, 'status:pendiente', f, { status: 'pendiente', by }, req.user.id);
+  } else {
+    if (f.status !== 'pendiente') throw bad('Solo se pueden anular las multas pendientes (si ya está pagada, deshaz antes el cobro).');
+    const reason = String(req.body?.reason || '').trim().slice(0, 300);
+    if (reason.length < 3) throw bad('Escribe el motivo de la anulación.');
+    db.prepare("UPDATE fines SET status='anulada', resolved_at=datetime('now'), paid_by=?, note=? WHERE id=?").run(by, reason, f.id);
+    audit('fine', f.id, 'status:anulada', f, { status: 'anulada', by, reason }, req.user.id);
   }
   res.json({ ok: true });
 }));

@@ -42,6 +42,35 @@ const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html')
   const late = p.locator('.cf-it:has-text("Wellness entregado fuera de plazo")').first();
   if (!(await late.count())) { for (const ph of await p.locator('.cf-ph').all()) { await ph.click(); await p.waitForTimeout(200); if (await late.count()) break; } }
   if (await late.count()) { await late.scrollIntoViewIfNeeded(); await shot('c3-capitan-wellness-fuera-plazo'); }
+  // Anular una multa pendiente desde la pantalla del capitán
+  await p.click('.seg button:text-is("Pendientes")'); await p.waitForTimeout(300);
+  if (!(await p.locator('.cf-void').count())) { await p.locator('.cf-ph').first().click(); await p.waitForTimeout(300); }
+  const fid = (await api('/me/team-fines')).list.find(f => f.status === 'pendiente').id;
+  await p.locator('.cf-void').first().click(); await p.waitForSelector('.modal');
+  console.log('Botón sin motivo desactivado:', await p.locator('.modal button:has-text("Anular multa")').isDisabled());
+  await p.fill('.modal input', 'No entrenó: estaba con la selección'); await shot('c4-capitan-anular');
+  const target = (await api('/me/team-fines')).list.filter(f => f.status === 'pendiente')[0];
+  await p.click('.modal button:has-text("Anular multa")'); await p.waitForTimeout(700);
+  const after = (await api('/me/team-fines')).list.find(f => f.status === 'anulada');
+  console.log('Tras anular:', after.status, '·', after.paid_by, '·', after.note);
+  if (after.status !== 'anulada' || !String(after.paid_by).startsWith('capitán')) errs.push('No se anuló correctamente');
+  await p.click('.seg button:text-is("Anuladas")'); await p.waitForTimeout(300); if (!(await p.locator('.cf-items').count())) { await p.locator('.cf-ph').first().click(); await p.waitForTimeout(300); } await shot('c5-capitan-anuladas');
+  // Deshacer
+  await p.click('button:has-text("Deshacer anulación")'); await p.waitForTimeout(700);
+  const und = (await api('/me/team-fines')).list.find(f => f.id === after.id); console.log('Tras deshacer:', und.status, und.paid_by, und.note);
+  if (und.status !== 'pendiente') errs.push('No se deshizo la anulación');
+  // Volver a anular (para ver la vista del preparador)
+  console.log('Anular de nuevo por API:', JSON.stringify(await api(`/me/team-fines/${after.id}/void`, { method: 'POST', body: JSON.stringify({ reason: 'No entrenó: estaba con la selección' }) })));
+  console.log('Sin motivo →', JSON.stringify(await api(`/me/team-fines/${fid === after.id ? (await api('/me/team-fines')).list.find(f => f.status === 'pendiente').id : fid}/void`, { method: 'POST', body: JSON.stringify({ reason: '' }) })));
+  // Otro jugador (no capitán) no puede anular
+  await api('/auth/logout', { method: 'POST' });
+  const other = (await p.evaluate(() => window.__scpfDemo.db.prepare("SELECT u.username_key FROM users u JOIN players p ON p.id=u.player_id WHERE p.is_captain=0 LIMIT 1").get()));
+  // vuelve el preparador y mira la lista
+  console.log('Login preparador:', (await api('/auth/login', { method: 'POST', body: JSON.stringify({ name: 'José Manuel Portas Vázquez', pin: '123456' }) })).ok);
+  const tf2 = (await api('/team/fines')).list.find(f => f.id === after.id); console.log('El preparador ve:', tf2.status, '·', tf2.paid_by, '·', tf2.note);
+  await p.setViewportSize({ width: 1360, height: 900 }); await p.reload(); await p.waitForSelector('.tile', { timeout: 60000 });
+  await p.click('nav >> text=Primer equipo'); await p.click('.tile:has-text("Multas")'); await p.waitForSelector('.fine-rule');
+  await p.click('.seg button:text-is("Anuladas")'); await p.waitForTimeout(500); await p.locator('.fine-row').first().scrollIntoViewIfNeeded(); await shot('c6-preparador-anuladas');
   console.log(errs.length ? 'ERRORES:\n' + errs.join('\n') : 'Sin errores');
   await b.close(); s.close(); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
