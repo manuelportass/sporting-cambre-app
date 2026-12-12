@@ -117,6 +117,40 @@ function insertLoad(o, userId) {
     .run({ description: null, team_session_id: null, match_id: null, ...o, load_au: load, created_by: userId });
   return info.lastInsertRowid;
 }
+// ===== Sesiones «sin confirmar» (0 automático): solo el preparador puede cubrirlas =====
+r.get('/players/:id/unconfirmed', h((req, res) => {
+  const pid = Number(req.params.id);
+  const from = req.query.from ? reqDate(req.query.from) : L.addDays(today(), -60);
+  res.json({ sessions: T.unconfirmedSessions(pid, from), canEdit: req.user.role === 'admin', defaultMinutes: 90 });
+}));
+// action: 'rpe' (vino y no lo registró: RPE + minutos) · 'ausente' (no vino) · 'justificada'
+r.post('/players/:id/unconfirmed/:sessionId', A.requireAdmin, h((req, res) => {
+  const pid = Number(req.params.id);
+  const s = db.prepare('SELECT * FROM team_sessions WHERE id=?').get(req.params.sessionId);
+  if (!s) throw notFound();
+  if (!db.prepare('SELECT 1 FROM players WHERE id=?').get(pid)) throw notFound();
+  const action = oneOf(req.body.action, ['rpe', 'ausente', 'justificada'], 'Acción');
+  const has = db.prepare("SELECT 1 FROM load_entries WHERE player_id=? AND status='valido' AND kind='colectivo' AND (team_session_id=? OR (team_session_id IS NULL AND date=?))").get(pid, s.id, s.date);
+  if (has) throw bad('Esta sesión ya tiene RPE registrado.');
+  const setAtt = st => {
+    const before = db.prepare('SELECT * FROM team_attendance WHERE session_id=? AND player_id=?').get(s.id, pid);
+    db.prepare(`INSERT INTO team_attendance(session_id,player_id,status,note) VALUES (?,?,?,?)
+      ON CONFLICT(session_id,player_id) DO UPDATE SET status=excluded.status, note=excluded.note`).run(s.id, pid, st, 'Cubierto por el preparador (sesión sin confirmar)');
+    audit('team_attendance', s.id, 'set', before || null, { player_id: pid, status: st, from: 'sin_confirmar' }, req.user.id);
+  };
+  db.transaction(() => {
+    if (action === 'rpe') {
+      const o = { player_id: pid, date: s.date, kind: 'colectivo', session_type: s.session_type || 'Entrenamiento', description: null,
+        duration_min: num(req.body.duration_min, 'Duración', { required: true, min: 1, max: 400 }), rpe: num(req.body.rpe, 'RPE', { required: true, min: 0, max: 10 }),
+        notes: 'Registrado por el preparador: el jugador entrenó y no envió el RPE', team_session_id: s.id, match_id: null };
+      const id = insertLoad(o, req.user.id);
+      audit('load_entry', id, 'create_admin', null, { ...o, from: 'sin_confirmar' }, req.user.id);
+      setAtt('presente');
+    } else setAtt(action);
+  })();
+  res.json({ ok: true });
+}));
+
 // Carga de partido automática: RPE fijo (10 por defecto) × minutos jugados según el acta/estadísticas.
 // Sustituye cualquier carga de partido previa de ese jugador en esa fecha (p. ej. del histórico del formulario).
 function syncMatchLoad(matchId, userId) {
@@ -283,7 +317,9 @@ r.get('/load-team', h((req, res) => {
     const ac = day.map(x => x.acute).filter(v => v != null), ch = day.map(x => x.chronic).filter(v => v != null), aw = day.map(x => x.acwr).filter(v => v != null);
     const acwr = avg(aw);
     return { date: d0.date, acute: ac.length ? Math.round(avg(ac)) : null, chronic: ch.length ? Math.round(avg(ch)) : null,
-      acwr: acwr == null ? null : Math.round(acwr * 100) / 100, acwrColor: L.acwrColor(acwr, st.acwrBands), n: aw.length, players: day.length };
+      acwr: acwr == null ? null : Math.round(acwr * 100) / 100, acwrColor: L.acwrColor(acwr, st.acwrBands), n: aw.length, players: day.length,
+      reasons: acwr == null ? [day.length ? `Ningún jugador tiene el ACWR calculable ese día (${day.length} jugadores revisados)` : 'No hay jugadores en el primer equipo'] : [],
+      ...(acwr != null && aw.length < day.length ? { note: `Media de ${aw.length} de ${day.length} jugadores (el resto, sin datos suficientes)` } : {}) };
   });
   res.json({ series, unit, bands: st.acwrBands, players: all.length });
 }));
@@ -354,7 +390,7 @@ function trainingAttendance(playerId, date, detail = false) {
   if (detail) {
     const fill = new Set(db.prepare("SELECT date FROM load_entries WHERE player_id=? AND kind='colectivo' AND status='valido' AND description=? AND date BETWEEN ? AND ?").all(playerId, FILL, from, to).map(x => x.date));
     out.list = ses.sort((a, b) => a.date.localeCompare(b.date)).map(x => ({ date: x.date,
-      status: real.has(x.date) || att.get(x.id) === 'presente' ? 'asistio' : ['justificada', 'lesionado'].includes(att.get(x.id)) ? 'justificada' : att.get(x.id) === 'ausente' ? 'ausente' : fill.has(x.date) ? 'relleno' : 'sin_dato' }));
+      status: real.has(x.date) || att.get(x.id) === 'presente' ? 'asistio' : ['justificada', 'lesionado'].includes(att.get(x.id)) ? 'justificada' : att.get(x.id) === 'ausente' ? 'ausente' : fill.has(x.date) ? 'relleno' : T.autoZeroDue(x.date) ? 'sin_confirmar' : 'sin_dato' }));
   }
   return out;
 }
@@ -401,7 +437,7 @@ r.get('/dashboard', h((req, res) => {
       availability: T.availability(p, date),
       attendance: { sessions: sessions28.length, marked, presentes, pct: marked ? Math.round((presentes / marked) * 100) : null },
       lastRpe, wellness, wellnessToday: todayWell,
-      indicators: ind, trend: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, acwr: x.acwr })),
+      indicators: ind, trend: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, acwr: x.acwr, autoZero: x.autoZero || 0, reasons: x.acwr == null ? x.reasons : [], note: x.note })),
       missing,
       stats: seasonStats(p.id, season),
       postMatch: pmBy.get(p.id) || null,

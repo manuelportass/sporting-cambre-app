@@ -24,7 +24,8 @@ export default function TeamDashboard() {
         <span className="pg-st" style={{ background: ac }} title={al} /></span>
       <span className="pg-name">{x.name}</span>
       <span className="pg-pos">{posGroup(x.position) || '\u00a0'}</span>
-      <span className="pg-acwr" style={{ color: a?.value != null ? COLOR_HEX[a.color] : COLOR_HEX.gris, background: a?.value != null ? COLOR_HEX[a.color] + '18' : '#f1f1ee' }}>ACWR {a?.value != null ? fmtNum(a.value, 2) : 'n/c'}</span>
+      <span className="pg-acwr" title={a?.value == null ? `ACWR no calculable: ${a?.explain || 'sin datos'}` : undefined} style={{ color: a?.value != null ? COLOR_HEX[a.color] : COLOR_HEX.gris, background: a?.value != null ? COLOR_HEX[a.color] + '18' : '#f1f1ee' }}>ACWR {a?.value != null ? fmtNum(a.value, 2) : 'n/c'}</span>
+      {a && a.value == null && <span className="pg-why">{a.short || 'datos insuficientes'}</span>}
     </button>;
   };
   return <div style={{ maxWidth: 1200 }}>

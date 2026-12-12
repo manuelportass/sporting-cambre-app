@@ -95,6 +95,8 @@ function validateSetting(key, v) {
     oneOf(v.method, ['rolling', 'ewma'], 'Método');
     for (const k of ['acuteDays', 'chronicDays', 'minChronicDays', 'ewmaAcuteDays', 'ewmaChronicDays']) num(v[k], k, { min: 1, max: 120, required: true, int: true });
     num(v.maxMissingChronic, 'Registros pendientes tolerados', { min: 0, max: 28, int: true, required: true });
+    if (v.autoZero != null && typeof v.autoZero !== 'boolean') throw bad('Valor no válido para el 0 automático.');
+    if (v.autoZeroHours != null) num(v.autoZeroHours, 'Horas para el 0 automático', { min: 0, max: 72, int: true, required: true });
     if (v.minChronicDays > v.chronicDays) throw bad('La exposición mínima no puede superar la ventana crónica.');
     if (v.acuteDays >= v.chronicDays) throw bad('La ventana aguda debe ser menor que la crónica.');
     num(v.matchRpe ?? 10, 'RPE de los partidos', { min: 0, max: 10, required: true });

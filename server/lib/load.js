@@ -39,11 +39,23 @@ function sessionLoad(durationMin, rpe) {
  * @param {string} p.to    fecha de cálculo (incluida)
  * @param {object} p.cfg   settings.load
  */
-function computeSeries({ entries, expectedDates = [], from, to, cfg }) {
+// Fecha corta para los motivos: «mar 08/12»
+const WD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const shortDay = d => `${WD[new Date(d + 'T12:00:00Z').getUTCDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+// Momento en que una sesión sin RPE ni asistencia pasa a «sin confirmar · carga 0»: final del día + H horas
+function autoZeroDeadline(date, hours = 12) {
+  const h = Math.max(0, Math.round(hours));
+  return { date: addDays(date, 1 + Math.floor(h / 24)), hour: h % 24 };
+}
+const fmtDeadline = (date, hours) => { const d = autoZeroDeadline(date, hours); return `${shortDay(d.date)} a las ${String(d.hour).padStart(2, '0')}:00`; };
+
+// autoZeroDates: sesiones colectivas sin RPE ni asistencia cuyo plazo ya pasó → estado «sin_confirmar», carga 0
+// (más los entrenamientos adicionales de ese día, si los hay). expectedDates: las que aún están en plazo.
+function computeSeries({ entries, expectedDates = [], autoZeroDates = [], from, to, cfg }) {
   const c = { method: 'rolling', acuteDays: 7, chronicDays: 28, minChronicDays: 21, maxMissingChronic: 0, ewmaAcuteDays: 7, ewmaChronicDays: 28, ...cfg };
   const byDay = new Map();
   for (const e of entries) byDay.set(e.date, (byDay.get(e.date) || 0) + Number(e.load_au));
-  const expected = new Set(expectedDates);
+  const expected = new Set(expectedDates), autoZ = new Set(autoZeroDates);
   const firstDate = entries.length ? entries.map(e => e.date).sort()[0] : null;
 
   // Construimos días desde el inicio necesario para las ventanas
@@ -54,6 +66,7 @@ function computeSeries({ entries, expectedDates = [], from, to, cfg }) {
     // expectedDates = sesiones colectivas sin RPE del jugador: el día queda como desconocido
     // aunque tenga otros registros (p. ej. un entrenamiento adicional).
     if (expected.has(d) && firstDate && d >= firstDate) { state = 'sin_registro'; load = null; }
+    else if (autoZ.has(d) && firstDate && d >= firstDate) { state = 'sin_confirmar'; load = byDay.get(d) || 0; }
     else if (byDay.has(d)) { state = 'registrado'; load = byDay.get(d); }
     else if (!firstDate || d < firstDate) { state = 'previo'; load = null; }
     else { state = 'sin_actividad'; load = 0; }
@@ -66,7 +79,7 @@ function computeSeries({ entries, expectedDates = [], from, to, cfg }) {
   for (let i = 0; i < days.length; i++) {
     const day = days[i];
     // EWMA: los días sin registro no actualizan (no se imputa carga)
-    if (day.state === 'registrado' || day.state === 'sin_actividad') {
+    if (day.state === 'registrado' || day.state === 'sin_actividad' || day.state === 'sin_confirmar') {
       ea = ea === null ? day.load * la : day.load * la + (1 - la) * ea;
       ec = ec === null ? day.load * lc : day.load * lc + (1 - lc) * ec;
     }
@@ -79,9 +92,10 @@ function computeSeries({ entries, expectedDates = [], from, to, cfg }) {
     const missC = cw.filter(x => x.state === 'sin_registro').length;
     const sum = arr => arr.reduce((s, x) => s + (x.load || 0), 0);
 
-    const r = { date: day.date, dayLoad: day.load, state: day.state, exposure, missingAcute: missA, missingChronic: missC };
+    const autoA = aw.filter(x => x.state === 'sin_confirmar').length;
+    const r = { date: day.date, dayLoad: day.load, state: day.state, exposure, missingAcute: missA, missingChronic: missC, autoZero: autoA };
     const reasons = [];
-    if (!firstDate || exposure === 0) reasons.push('Sin registros todavía');
+    if (!firstDate || exposure === 0) reasons.push('El jugador todavía no tiene ningún RPE registrado');
 
     if (c.method === 'ewma') {
       r.unit = 'UA/día';
@@ -97,15 +111,24 @@ function computeSeries({ entries, expectedDates = [], from, to, cfg }) {
         r.chronicPartial = E < c.chronicDays;
       } else r.chronic = null;
     }
-    if (exposure > 0 && exposure < c.acuteDays) reasons.push(`Exposición de ${exposure} días (< ${c.acuteDays})`);
-    if (missA) reasons.push(`${missA} registro(s) pendiente(s) en la ventana aguda`);
-    if (exposure > 0 && exposure < c.minChronicDays) reasons.push(`Exposición de ${exposure} días (< ${c.minChronicDays} necesarios para la crónica)`);
-    if (missC > c.maxMissingChronic) reasons.push(`${missC} registro(s) pendiente(s) en la ventana crónica`);
+    // Motivos legibles de por qué no se calcula (se muestran en lugar de «n/c»)
+    const pend = aw.filter(x => x.state === 'sin_registro').map(x => x.date);
+    const pendC = cw.filter(x => x.state === 'sin_registro').map(x => x.date).filter(d => !pend.includes(d));
+    const plazo = d => (c.autoZero !== false ? ` (si no llega, contará como 0 el ${fmtDeadline(d, c.autoZeroHours ?? 12)})` : '');
+    if (exposure > 0 && exposure < c.acuteDays) reasons.push(`Solo ${exposure} día(s) desde su primer RPE: hacen falta ${c.acuteDays} para la carga aguda`);
+    if (pend.length) reasons.push(pend.length === 1 ? `Falta el RPE del ${shortDay(pend[0])}${plazo(pend[0])}` : `Faltan los RPE de: ${pend.map(shortDay).join(', ')}${plazo(pend[pend.length - 1])}`);
+    if (exposure > 0 && exposure < c.minChronicDays) reasons.push(`Solo ${exposure} días desde su primer RPE: hacen falta ${c.minChronicDays} para la carga crónica`);
+    if (missC > c.maxMissingChronic && pendC.length) reasons.push(`Faltan RPE en las últimas 4 semanas: ${pendC.map(shortDay).join(', ')}`);
     if (r.acute !== null && r.chronic !== null && r.chronic > 0) r.acwr = Math.round((r.acute / r.chronic) * 100) / 100;
     else {
       r.acwr = null;
-      if (r.chronic === 0) reasons.push('Carga crónica igual a cero');
+      if (r.chronic === 0) reasons.push('Carga crónica 0: no tiene carga en las últimas 4 semanas');
+      if (!reasons.length) reasons.push('No hay datos suficientes');
+      // Motivo corto (para chips y tarjetas pequeñas)
+      r.ncShort = !firstDate || exposure === 0 ? 'sin RPE registrados' : exposure < c.minChronicDays ? `solo ${exposure} días de datos`
+        : pend.length ? `falta RPE ${shortDay(pend[pend.length - 1])}` : pendC.length ? 'faltan RPE (4 sem.)' : r.chronic === 0 ? 'sin carga en 4 sem.' : 'datos insuficientes';
     }
+    if (r.acwr !== null && autoA) r.note = `Incluye ${autoA} sesión(es) sin confirmar en la última semana (carga 0 automática)`;
     r.reasons = reasons;
     out.push(r);
   }
@@ -157,4 +180,4 @@ function wellnessSummary(scores, cfg) {
   return { items, total, color: pctColor(total, cfg.bands) };
 }
 
-module.exports = { sessionLoad, computeSeries, acwrColor, changeColor, wellnessPct, wellnessSummary, pctColor, addDays, diffDays, iso };
+module.exports = { autoZeroDeadline, shortDay, sessionLoad, computeSeries, acwrColor, changeColor, wellnessPct, wellnessSummary, pctColor, addDays, diffDays, iso };

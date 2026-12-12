@@ -18,7 +18,8 @@ function injuryPeriods(playerId) {
 }
 
 // Sesiones colectivas a las que el jugador debía asistir y de las que no consta su RPE
-function missingDates(playerId, from, to) {
+function missingDates(playerId, from, to) { return [...new Set(missingSessions(playerId, from, to).map(s => s.date))]; }
+function missingSessions(playerId, from, to) {
   const t = today();
   const limit = to < t ? to : t;
   const p = db.prepare('SELECT joined_at FROM players WHERE id=?').get(playerId);
@@ -36,9 +37,21 @@ function missingDates(playerId, from, to) {
     if (['ausente', 'justificada', 'lesionado'].includes(s.att)) continue;
     if (periods.some(x => s.date >= x.from && s.date <= x.to)) continue;
     const has = db.prepare("SELECT 1 FROM load_entries WHERE player_id=? AND status='valido' AND kind='colectivo' AND (team_session_id=? OR (team_session_id IS NULL AND date=?))").get(playerId, s.id, s.date);
-    if (!has) out.push(s.date);
+    if (!has) out.push(s);
   }
-  return [...new Set(out)];
+  return out;
+}
+
+// Hora local de Madrid como «YYYY-MM-DDTHH» (para comparar con el plazo del 0 automático)
+function madridHour(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: process.env.TZ_APP || 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}`;
+}
+// ¿Ya pasó el plazo (final del día + N horas) para que una sesión sin RPE ni asistencia cuente como «sin confirmar · carga 0»?
+function autoZeroDue(date, cfg = settings().load, now = new Date()) {
+  if (cfg.autoZero === false) return false;
+  const d = L.autoZeroDeadline(date, cfg.autoZeroHours ?? 12);
+  return madridHour(now) >= `${d.date}T${String(d.hour).padStart(2, '0')}`;
 }
 
 function playerSeries(playerId, from, to) {
@@ -47,7 +60,11 @@ function playerSeries(playerId, from, to) {
   const entries = db.prepare("SELECT date, load_au FROM load_entries WHERE player_id=? AND status='valido' AND date <= ? ORDER BY date").all(playerId, to);
   const first = entries[0]?.date;
   const miss = missingDates(playerId, first && first < startNeeded ? first : startNeeded, to);
-  return L.computeSeries({ entries, expectedDates: miss, from, to, cfg });
+  // Las sesiones sin RPE ni asistencia cuyo plazo ya pasó cuentan como carga 0 («sin confirmar»); no se escribe nada en la
+  // base de datos: si luego llega el RPE o se marca la asistencia, el dato real sustituye al 0 automáticamente.
+  const now = new Date();
+  const autoZ = miss.filter(d => autoZeroDue(d, cfg, now));
+  return L.computeSeries({ entries, expectedDates: miss.filter(d => !autoZ.includes(d)), autoZeroDates: autoZ, from, to, cfg });
 }
 
 function availability(player, date = today()) {
@@ -90,6 +107,7 @@ function indicators(series, s = settings()) {
       value: last.acwr, unit: 'ratio', period: `${last.date}`,
       color: L.acwrColor(last.acwr, s.acwrBands),
       previous: prev?.acwr ?? null,
+      short: last.acwr === null ? last.ncShort || 'datos insuficientes' : null,
       explain: last.acwr === null ? (last.reasons.join(' · ') || 'No calculable') : `Aguda / crónica (${last.unit}). Banda verde configurada: ${s.acwrBands.green.map(x => es(x, 2)).join('–')}.`,
     },
     dayLoad: { value: last.dayLoad, state: last.state, unit: 'UA' },
@@ -98,4 +116,11 @@ function indicators(series, s = settings()) {
   };
 }
 
-module.exports = { seniorId, seniorPlayers, missingDates, playerSeries, availability, indicators, injuryPeriods };
+// Sesiones «sin confirmar» de un jugador (sin RPE ni asistencia y con el plazo vencido), de la más reciente a la más antigua
+function unconfirmedSessions(playerId, from, to = today()) {
+  const cfg = settings().load, now = new Date();
+  return missingSessions(playerId, from, to).filter(s => autoZeroDue(s.date, cfg, now)).sort((a, b) => b.date.localeCompare(a.date))
+    .map(s => ({ session_id: s.id, date: s.date, session_type: s.session_type, planned_minutes: s.planned_minutes }));
+}
+
+module.exports = { seniorId, seniorPlayers, missingDates, missingSessions, unconfirmedSessions, autoZeroDue, playerSeries, availability, indicators, injuryPeriods };

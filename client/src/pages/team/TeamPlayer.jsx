@@ -21,6 +21,8 @@ export default function TeamPlayer() {
   const s = useApi('/team/players/' + id + '/summary');
   const ro = useReadOnly();
   const [tab, setTab] = useState('resumen');
+  const [ver, setVer] = useState(0); // fuerza a recargar gráficas tras cubrir una sesión sin confirmar
+  const refresh = () => { setVer(v => v + 1); s.reload(); };
   if (s.loading && !s.data) return <Loading />;
   if (s.error) return <ErrorBox error={s.error} />;
   const { player: p, availability } = s.data;
@@ -29,7 +31,7 @@ export default function TeamPlayer() {
       sub={[p.position, p.age !== null ? p.age + ' años' : null].filter(Boolean).join(' · ') || null}
       actions={ro ? null : <MoreMenu items={[{ label: 'Ficha general del jugador', onClick: () => nav('/jugadores/' + id) }, { label: 'Disponibilidad y observaciones', onClick: () => setTab('general') }]} />} />
     <Tabs value={tab} onChange={setTab} tabs={[{ key: 'resumen', label: 'Resumen' }, { key: 'carga', label: 'Carga' }, { key: 'wellness', label: 'Wellness' }, { key: 'competicion', label: 'Partidos' }, { key: 'tests', label: 'Tests' }, { key: 'lesiones', label: `Lesiones${s.data.injuries.length ? ` (${s.data.injuries.length})` : ''}` }, { key: 'registros', label: 'Registros' }, { key: 'general', label: 'Ficha' }].filter(t => !ro || t.key !== 'lesiones')} />
-    {tab === 'resumen' && <Overview id={id} data={s.data} go={setTab} />}
+    {tab === 'resumen' && <><Unconfirmed key={'u' + ver} id={id} onDone={refresh} /><Overview key={ver} id={id} data={s.data} go={setTab} /></>}
     {tab === 'carga' && <LoadTab id={id} />}
     {tab === 'wellness' && <WellnessTab id={id} />}
     {tab === 'registros' && <EntriesTab id={id} />}
@@ -40,10 +42,46 @@ export default function TeamPlayer() {
   </div>;
 }
 
-const ATT_CELL = { asistio: ['#0ca30c', 'Asistió (RPE o asistencia)'], relleno: ['#a9c6ea', 'Sin RPE: relleno 5 × 90′'], sin_dato: ['#e2e3de', 'Sin dato'], ausente: ['#d03b3b', 'Ausente'], justificada: ['#fab219', 'Justificada / lesionado'] };
+const ATT_CELL = { asistio: ['#0ca30c', 'Asistió (RPE o asistencia)'], relleno: ['#a9c6ea', 'Sin RPE: relleno 5 × 90′'], sin_confirmar: ['#c9c2e8', 'Sin confirmar · carga 0 automática'], sin_dato: ['#e2e3de', 'Sin dato (aún en plazo)'], ausente: ['#d03b3b', 'Ausente'], justificada: ['#fab219', 'Justificada / lesionado'] };
 function Stat({ label, value, sub, color, children, onClick }) {
   return <button className="card stat" onClick={onClick} style={{ textAlign: 'left', cursor: onClick ? 'pointer' : 'default' }}>
     <span className="l">{label}</span><span className="v" style={color ? { color } : null}>{value}</span>{children}{sub && <span className="s">{sub}</span>}</button>;
+}
+// Sesiones «sin confirmar» (sin RPE ni asistencia pasado el plazo → carga 0 automática).
+// Solo el preparador puede cubrirlas: «Vino» (RPE + minutos), «No vino» o «Justificada».
+function Unconfirmed({ id, onDone }) {
+  const u = useApi(`/team/players/${id}/unconfirmed`);
+  const toast = useToast();
+  const [open, setOpen] = useState(null), [rpe, setRpe] = useState(null), [min, setMin] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const list = u.data?.sessions || [];
+  if (!list.length) return null;
+  const edit = u.data.canEdit;
+  const send = async (x, body) => {
+    setBusy(true); setErr(null);
+    try { await api.post(`/team/players/${id}/unconfirmed/${x.session_id}`, body); toast(body.action === 'rpe' ? 'RPE registrado' : body.action === 'ausente' ? 'Marcado como ausente' : 'Marcado como justificada'); setOpen(null); onDone(); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return <div className="card unc"><div className="row between"><h3 style={{ margin: 0 }}>Sesiones sin confirmar <span className="unc-n">{list.length}</span></h3>
+    <span className="small muted">sin RPE ni asistencia · cuentan como carga 0</span></div>
+    {!edit && <p className="small muted" style={{ margin: '6px 0 0' }}>Solo el preparador físico puede cubrirlas.</p>}
+    <div className="unc-list">{list.map(x => <div key={x.session_id} className="unc-row">
+      <div className="unc-d"><b>{fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</b><span className="small muted">{x.session_type}{x.planned_minutes ? ` · ${x.planned_minutes}′ previstos` : ''}</span></div>
+      {edit && open !== x.session_id && <div className="row unc-act">
+        <button className="btn sm primary" onClick={() => { setOpen(x.session_id); setRpe(null); setMin(String(x.planned_minutes || u.data.defaultMinutes)); setErr(null); }}>Vino · cubrir RPE</button>
+        <button className="btn sm" disabled={busy} onClick={() => send(x, { action: 'ausente' })}>No vino</button>
+        <button className="btn sm ghost" disabled={busy} onClick={() => send(x, { action: 'justificada' })}>Justificada</button></div>}
+      {edit && open === x.session_id && <div className="unc-form">
+        <span className="small muted">RPE de la sesión (0–10)</span>
+        <div className="unc-rpe">{Array.from({ length: 11 }, (_, i) => <button key={i} className={'unc-b' + (rpe === i ? ' on' : '')} onClick={() => setRpe(i)}>{i}</button>)}</div>
+        <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <Field label="Minutos"><input type="number" min="1" max="400" value={min} onChange={e => setMin(e.target.value)} style={{ width: 90 }} /></Field>
+          {rpe !== null && Number(min) > 0 && <span className="small muted" style={{ paddingBottom: 10 }}>Carga: <b>{fmtNum(rpe * Number(min))} UA</b></span>}
+          <span className="spacer" />
+          <button className="btn sm ghost" onClick={() => setOpen(null)}>Cancelar</button>
+          <button className="btn sm primary" disabled={busy || rpe === null || !(Number(min) > 0)} onClick={() => send(x, { action: 'rpe', rpe, duration_min: Number(min) })}>Guardar</button></div>
+        <ErrorBox error={err} /></div>}
+    </div>)}</div>
+  </div>;
 }
 // Resumen gráfico: asistencia, partidos, carga semanal y ACWR de un vistazo
 function Overview({ id, data, go }) {
@@ -71,7 +109,7 @@ function Overview({ id, data, go }) {
       <Stat label="Entrenamientos" value={<>{tr.attended}<small>/{tr.total}</small></>} color={pctColor} sub={tr.pct === null ? 'Sin sesiones' : `${tr.pct} % asistidos${tr.justified ? ` · ${tr.justified} justificados` : ''}`}>
         <span className="meter"><i style={{ width: (tr.pct || 0) + '%', background: pctColor }} /></span></Stat>
       <Stat label="Partidos" value={mp.played} sub={`${fmtNum(mp.minutes)}′ · ${mp.official} oficial${mp.official === 1 ? '' : 'es'}${mp.friendly ? ` · ${mp.friendly} amistoso${mp.friendly === 1 ? '' : 's'}` : ''}`} onClick={() => go('competicion')} />
-      <Stat label="ACWR" value={ind ? (ind.acwr.value === null ? 'n/c' : fmtNum(ind.acwr.value, 2)) : '…'} color={ind && ind.acwr.value !== null ? COLOR_HEX[ind.acwr.color] : undefined} sub={ind ? `${COLOR_LABEL[ind.acwr.color] || ''}` : null} onClick={() => go('carga')} />
+      <Stat label="ACWR" value={ind ? (ind.acwr.value === null ? 'n/c' : fmtNum(ind.acwr.value, 2)) : '…'} color={ind && ind.acwr.value !== null ? COLOR_HEX[ind.acwr.color] : undefined} sub={ind ? (ind.acwr.value === null ? <span className="nc-why">{ind.acwr.explain}</span> : `${COLOR_LABEL[ind.acwr.color] || ''}`) : null} onClick={() => go('carga')} />
       <Stat label="Aguda / crónica" value={ind ? <>{fmtNum(ind.acute.value)}<small> / {fmtNum(ind.chronic.value)}</small></> : '…'} sub="UA · últimos 7 días / media semanal 28 d" onClick={() => go('carga')} />
     </div>
     <div className="card"><div className="row between"><h3 style={{ margin: 0 }}>Asistencia a entrenamientos</h3><span className="small muted">desde {fmtDate(from)}</span></div>
@@ -92,6 +130,7 @@ function Indicator({ title, ind, digits = 0, extra }) {
   return <div className={'ind c-' + ind.color}>
     <span className="l">{title}</span>
     <div className="row" style={{ gap: 6, alignItems: 'baseline' }}><span className="v">{ind.value === null ? 'n/c' : fmtNum(ind.value, digits)}</span><span className="u">{ind.unit}</span></div>
+    {ind.value === null && ind.explain && <span className="nc-why">{ind.explain}</span>}
     {ind.color !== 'neutro' && <span className="small"><ColorBadge color={ind.color} /></span>}
     <details className="e"><summary style={{ cursor: 'pointer', color: 'var(--ink-3)' }}>Detalle</summary>
       <div><b>Periodo:</b> {ind.period}</div><div>{ind.explain}</div>
@@ -127,7 +166,7 @@ function LoadTab({ id }) {
     </details>
     <details className="card"><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Tabla de datos</summary>
       <div className="table-wrap" style={{ marginTop: 10, maxHeight: 360 }}><table className="t"><thead><tr><th>Fecha</th><th>Estado</th><th className="n">Carga día</th><th className="n">Aguda</th><th className="n">Crónica</th><th className="n">ACWR</th><th>Motivo n/c</th></tr></thead>
-        <tbody>{[...series].reverse().map(x => <tr key={x.date}><td>{fmtDate(x.date)}</td><td className="small">{x.state.replace('_', ' ')}</td><td className="n">{fmtNum(x.dayLoad)}</td><td className="n">{fmtNum(x.acute)}</td><td className="n">{fmtNum(x.chronic)}</td><td className="n">{fmtNum(x.acwr, 2)}</td><td className="small muted">{x.reasons.join(' · ')}</td></tr>)}</tbody></table></div>
+        <tbody>{[...series].reverse().map(x => <tr key={x.date}><td>{fmtDate(x.date)}</td><td className="small">{x.state === 'sin_confirmar' ? 'sin confirmar (0 auto.)' : x.state.replace('_', ' ')}</td><td className="n">{fmtNum(x.dayLoad)}</td><td className="n">{fmtNum(x.acute)}</td><td className="n">{fmtNum(x.chronic)}</td><td className="n">{fmtNum(x.acwr, 2)}</td><td className="small muted">{x.acwr === null ? x.reasons.join(' · ') : (x.note || '')}</td></tr>)}</tbody></table></div>
     </details>
   </div>;
 }

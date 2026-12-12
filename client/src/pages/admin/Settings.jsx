@@ -170,6 +170,8 @@ function LoadCfg({ s, reload }) {
         <Field label="RPE de los partidos" hint="carga = minutos × RPE"><input {...num('matchRpe')} max={10} /></Field><Field label="Pendientes tolerados en la crónica"><input {...num('maxMissingChronic')} /></Field>
         {l.method === 'ewma' && <><Field label="N EWMA aguda"><input {...num('ewmaAcuteDays')} /></Field><Field label="N EWMA crónica"><input {...num('ewmaChronicDays')} /></Field></>}
       </div>
+      <label className="check"><input type="checkbox" checked={l.autoZero !== false} onChange={e => setL({ ...l, autoZero: e.target.checked })} />Sesión sin RPE ni asistencia → «sin confirmar · carga 0» automática</label>
+      {l.autoZero !== false && <Field label="Plazo (horas desde el final del día del entrenamiento)" hint="si luego llega el RPE o marcas la asistencia, el dato real sustituye al 0"><input {...num('autoZeroHours')} max={72} style={{ maxWidth: 120 }} /></Field>}
       <ErrorBox error={sl.err} /><div className="row"><button className="btn primary" onClick={() => sl.save(l)}>Guardar método</button><button className="btn ghost" onClick={sl.reset}>Restaurar</button></div>
       <hr className="sep" /><h3>Días de entrenamiento colectivo</h3>
       <div className="row">{WEEKDAYS.slice(1).map((d, i) => <label key={d} className="check"><input type="checkbox" checked={days.includes(i + 1)} onChange={e => setDays(e.target.checked ? [...days, i + 1].sort() : days.filter(x => x !== i + 1))} />{d}</label>)}</div>

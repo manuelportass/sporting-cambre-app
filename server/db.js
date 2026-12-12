@@ -426,6 +426,8 @@ const DEFAULT_SETTINGS = {
     chronicDays: 28,
     minChronicDays: 21,         // exposición mínima para considerar válida la carga crónica
     maxMissingChronic: 0,       // registros pendientes tolerados en la ventana crónica
+    autoZero: true,             // sesión colectiva sin RPE ni asistencia → «sin confirmar · carga 0» pasado el plazo
+    autoZeroHours: 12,          // plazo: horas desde el final del día del entrenamiento
     ewmaAcuteDays: 7,
     ewmaChronicDays: 28,
     matchRpe: 10,               // RPE fijo de los partidos: carga = minutos jugados × 10

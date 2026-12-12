@@ -88,3 +88,21 @@ test('wellness respeta la dirección de cada ítem', () => {
   assert.equal(w2.total, 0);
   assert.equal(w2.color, 'rojo');
 });
+
+// Sesiones sin RPE ni asistencia: en plazo anulan el ACWR (con motivo); pasado el plazo cuentan como carga 0 («sin confirmar»)
+test('0 automático: sesiones sin confirmar cuentan como carga 0 y los n/c llevan motivo', () => {
+  const entries = [], miss = [];
+  for (let d = '2026-09-07'; d <= '2026-12-08'; d = L.addDays(d, 1)) {
+    const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    if ([2, 4, 5].includes(wd)) { if (wd === 2 && d >= '2026-11-24') miss.push(d); else entries.push({ date: d, load_au: 400 }); }
+    if (wd === 0) entries.push({ date: d, load_au: 600 });
+  }
+  const cfg = { method: 'rolling', acuteDays: 7, chronicDays: 28, minChronicDays: 21, maxMissingChronic: 0, autoZero: true, autoZeroHours: 12 };
+  // 08/12 aún en plazo; los martes anteriores, sin confirmar
+  const ser = L.computeSeries({ entries, expectedDates: ['2026-12-08'], autoZeroDates: miss.filter(d => d !== '2026-12-08'), from: '2026-12-01', to: '2026-12-08', cfg });
+  const d7 = ser.find(x => x.date === '2026-12-07');
+  assert.ok(d7.acwr > 0 && d7.acwr < 1, String(d7.acwr)); assert.ok(d7.autoZero > 0); assert.match(d7.note, /sin confirmar/);
+  const d8 = ser.find(x => x.date === '2026-12-08');
+  assert.equal(d8.acwr, null); assert.match(d8.reasons.join(' '), /Falta el RPE del mar 08\/12 .*mié 09\/12 a las 12:00/); assert.equal(d8.ncShort, 'falta RPE mar 08/12');
+  assert.deepEqual(L.autoZeroDeadline('2026-12-08', 12), { date: '2026-12-09', hour: 12 });
+});
