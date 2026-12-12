@@ -18,7 +18,8 @@ function injuryPeriods(playerId) {
 }
 
 // Sesiones colectivas a las que el jugador debía asistir y de las que no consta su RPE
-function missingDates(playerId, from, to) {
+function missingDates(playerId, from, to) { return [...new Set(missingSessions(playerId, from, to).map(s => s.date))]; }
+function missingSessions(playerId, from, to) {
   const t = today();
   const limit = to < t ? to : t;
   const p = db.prepare('SELECT joined_at FROM players WHERE id=?').get(playerId);
@@ -36,9 +37,9 @@ function missingDates(playerId, from, to) {
     if (['ausente', 'justificada', 'lesionado'].includes(s.att)) continue;
     if (periods.some(x => s.date >= x.from && s.date <= x.to)) continue;
     const has = db.prepare("SELECT 1 FROM load_entries WHERE player_id=? AND status='valido' AND kind='colectivo' AND (team_session_id=? OR (team_session_id IS NULL AND date=?))").get(playerId, s.id, s.date);
-    if (!has) out.push(s.date);
+    if (!has) out.push(s);
   }
-  return [...new Set(out)];
+  return out;
 }
 
 // Hora local de Madrid como «YYYY-MM-DDTHH» (para comparar con el plazo del 0 automático)
@@ -115,4 +116,11 @@ function indicators(series, s = settings()) {
   };
 }
 
-module.exports = { seniorId, seniorPlayers, missingDates, autoZeroDue, playerSeries, availability, indicators, injuryPeriods };
+// Sesiones «sin confirmar» de un jugador (sin RPE ni asistencia y con el plazo vencido), de la más reciente a la más antigua
+function unconfirmedSessions(playerId, from, to = today()) {
+  const cfg = settings().load, now = new Date();
+  return missingSessions(playerId, from, to).filter(s => autoZeroDue(s.date, cfg, now)).sort((a, b) => b.date.localeCompare(a.date))
+    .map(s => ({ session_id: s.id, date: s.date, session_type: s.session_type, planned_minutes: s.planned_minutes }));
+}
+
+module.exports = { seniorId, seniorPlayers, missingDates, missingSessions, unconfirmedSessions, autoZeroDue, playerSeries, availability, indicators, injuryPeriods };

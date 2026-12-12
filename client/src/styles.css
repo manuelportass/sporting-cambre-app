@@ -1374,3 +1374,16 @@ a.qtile { text-decoration: none; color: inherit; }
 .tip-why{max-width:260px;margin-top:6px;padding-top:6px;border-top:1px solid #ecece7;color:#5f6159;font-size:11.5px;line-height:1.35;white-space:normal}
 .nc-why{display:block;margin-top:4px;font-size:11.5px;line-height:1.35;color:var(--ink-3,#6b6d66);font-weight:400;white-space:normal}
 .pg-why{margin-top:3px;font-size:11px;line-height:1.25;color:#7a7c75;text-align:center;max-width:100%}
+/* Sesiones sin confirmar (ficha del jugador) */
+.unc{border-left:4px solid #b9afe6;margin-bottom:14px}
+.unc-n{display:inline-block;min-width:22px;padding:1px 7px;margin-left:6px;border-radius:99px;background:#ece8fb;color:#5a4bb0;font-size:13px;text-align:center}
+.unc-list{display:flex;flex-direction:column;margin-top:10px}
+.unc-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #ecece7}
+.unc-d{display:flex;flex-direction:column;gap:2px;min-width:150px}
+.unc-d b::first-letter{text-transform:uppercase}
+.unc-act{gap:6px;flex-wrap:wrap}
+.unc-form{flex-basis:100%;display:flex;flex-direction:column;gap:8px;background:#f7f6fc;border-radius:10px;padding:10px 12px}
+.unc-rpe{display:grid;grid-template-columns:repeat(11,minmax(30px,1fr));gap:5px}
+.unc-b{height:36px;border-radius:8px;border:1px solid #d9d6ea;background:#fff;font-weight:700;cursor:pointer}
+.unc-b.on{background:#d71920;border-color:#d71920;color:#fff}
+@media (max-width:560px){.unc-rpe{grid-template-columns:repeat(6,1fr)}}

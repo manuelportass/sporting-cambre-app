@@ -55,6 +55,20 @@ const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html')
   for (let x = svgb.x + svgb.width - 4; x > svgb.x + svgb.width - 60 && !found; x -= 2) { await p.mouse.move(x, svgb.y + svgb.height / 2); await p.waitForTimeout(120); found = await card.locator('text=No se calcula').count() > 0; }
   console.log('Tooltip del día n/c con motivo:', found);
   await card.screenshot({ path: path.join(out, 'f-grafica-nc.png') });
+  // Cubrir sesiones sin confirmar (solo preparador): una «Vino» con RPE 6 × 90′, otra «No vino»
+  const unc = p.locator('.card.unc'); await unc.scrollIntoViewIfNeeded(); await unc.screenshot({ path: path.join(out, 'j-sin-confirmar.png') });
+  console.log('Sin confirmar en la ficha:', await unc.locator('.unc-row').count());
+  await unc.locator('.unc-row').first().locator("button:has-text(\"cubrir RPE\")").click();
+  await unc.locator('.unc-b:text-is("6")').click(); await unc.locator('.unc-form input[type=number]').fill('90');
+  await unc.screenshot({ path: path.join(out, 'k-cubrir-rpe.png') });
+  await unc.locator('button:has-text("Guardar")').click(); await p.waitForTimeout(1200);
+  if (await p.locator('.card.unc').count()) { await p.locator('.card.unc .unc-row').first().locator('button:has-text("No vino")').click(); await p.waitForTimeout(1200); }
+  console.log('Sin confirmar tras cubrir:', await p.locator('.card.unc .unc-row').count());
+  const after = (await api(`/team/players/${pl.id}/load`)).j.series.slice(-10);
+  for (const x of after) console.log(' ', x.date, x.state.padEnd(13), 'ACWR', String(x.acwr ?? 'n/c').padEnd(5), x.autoZero ? '(hueco)' : '');
+  const reg = await p.evaluate(id => window.__scpfDemo.db.prepare("SELECT l.date, l.rpe, l.duration_min, l.notes, a.status FROM load_entries l LEFT JOIN team_attendance a ON a.session_id=l.team_session_id AND a.player_id=l.player_id WHERE l.player_id=? ORDER BY l.id DESC LIMIT 1").get(id), pl.id);
+  console.log('Registro creado:', JSON.stringify(reg));
+  await p.screenshot({ path: path.join(out, 'l-ficha-tras-cubrir.png') });
   // Asistencia y pestaña de carga
   const att = p.locator('.card:has(h3:text-is("Asistencia a entrenamientos"))'); await att.scrollIntoViewIfNeeded(); await att.screenshot({ path: path.join(out, 'g-asistencia.png') });
   await p.click('.tabs button:has-text("Carga")').catch(() => {}); await p.waitForTimeout(900); await p.screenshot({ path: path.join(out, 'h-carga.png'), fullPage: false });
