@@ -283,7 +283,9 @@ r.get('/load-team', h((req, res) => {
     const ac = day.map(x => x.acute).filter(v => v != null), ch = day.map(x => x.chronic).filter(v => v != null), aw = day.map(x => x.acwr).filter(v => v != null);
     const acwr = avg(aw);
     return { date: d0.date, acute: ac.length ? Math.round(avg(ac)) : null, chronic: ch.length ? Math.round(avg(ch)) : null,
-      acwr: acwr == null ? null : Math.round(acwr * 100) / 100, acwrColor: L.acwrColor(acwr, st.acwrBands), n: aw.length, players: day.length };
+      acwr: acwr == null ? null : Math.round(acwr * 100) / 100, acwrColor: L.acwrColor(acwr, st.acwrBands), n: aw.length, players: day.length,
+      reasons: acwr == null ? [day.length ? `Ningún jugador tiene el ACWR calculable ese día (${day.length} jugadores revisados)` : 'No hay jugadores en el primer equipo'] : [],
+      ...(acwr != null && aw.length < day.length ? { note: `Media de ${aw.length} de ${day.length} jugadores (el resto, sin datos suficientes)` } : {}) };
   });
   res.json({ series, unit, bands: st.acwrBands, players: all.length });
 }));
@@ -354,7 +356,7 @@ function trainingAttendance(playerId, date, detail = false) {
   if (detail) {
     const fill = new Set(db.prepare("SELECT date FROM load_entries WHERE player_id=? AND kind='colectivo' AND status='valido' AND description=? AND date BETWEEN ? AND ?").all(playerId, FILL, from, to).map(x => x.date));
     out.list = ses.sort((a, b) => a.date.localeCompare(b.date)).map(x => ({ date: x.date,
-      status: real.has(x.date) || att.get(x.id) === 'presente' ? 'asistio' : ['justificada', 'lesionado'].includes(att.get(x.id)) ? 'justificada' : att.get(x.id) === 'ausente' ? 'ausente' : fill.has(x.date) ? 'relleno' : 'sin_dato' }));
+      status: real.has(x.date) || att.get(x.id) === 'presente' ? 'asistio' : ['justificada', 'lesionado'].includes(att.get(x.id)) ? 'justificada' : att.get(x.id) === 'ausente' ? 'ausente' : fill.has(x.date) ? 'relleno' : T.autoZeroDue(x.date) ? 'sin_confirmar' : 'sin_dato' }));
   }
   return out;
 }
@@ -401,7 +403,7 @@ r.get('/dashboard', h((req, res) => {
       availability: T.availability(p, date),
       attendance: { sessions: sessions28.length, marked, presentes, pct: marked ? Math.round((presentes / marked) * 100) : null },
       lastRpe, wellness, wellnessToday: todayWell,
-      indicators: ind, trend: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, acwr: x.acwr, estimated: x.estimated || 0 })),
+      indicators: ind, trend: series.map(x => ({ date: x.date, dayLoad: x.dayLoad, acwr: x.acwr, autoZero: x.autoZero || 0, reasons: x.acwr == null ? x.reasons : [], note: x.note })),
       missing,
       stats: seasonStats(p.id, season),
       postMatch: pmBy.get(p.id) || null,

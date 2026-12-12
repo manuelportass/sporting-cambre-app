@@ -415,7 +415,8 @@ function AcwrCard({ a }) {
   const side = c && c.value < b.green[0] ? 'por debajo de' : c && c.value > b.green[1] ? 'por encima de' : 'dentro de';
   const zone = c?.color === 'rojo' ? (c.value < b.green[0] ? 'Carga muy baja' : 'Carga muy alta') : ZONE[c?.color];
   return <div className="card acwr-pl"><h3>Mi carga</h3>
-    {!c ? <p className="small muted" style={{ margin: 0 }}>Aún no hay datos suficientes: se calcula cuando tienes varias semanas de RPE registrado.</p> : <>
+    {!c ? <p className="small muted" style={{ margin: 0 }}>Aún no hay datos suficientes: se calcula cuando tienes varias semanas de RPE registrado.{a.todayReasons?.length ? <> Motivo: {a.todayReasons.join(' · ')}.</> : null}</p> : <>
+      {a.todayReasons?.length > 0 && <p className="small muted" style={{ margin: '0 0 6px' }}>Hoy no se puede calcular ({a.todayReasons.join(' · ')}). Se muestra tu último valor, del {fmtDate(c.date)}.</p>}
       <div className="ap-now"><span className="ap-v" style={{ color: ZC[c.color] }}>{fmtNum(c.value, 2)}</span>
         <div><span className="ap-z" style={{ '--c': ZC[c.color] }}>{zone}</span>
           <small>Hoy estás {side} la zona óptima ({fmtNum(b.green[0], 1)}–{fmtNum(b.green[1], 1)})</small></div></div>

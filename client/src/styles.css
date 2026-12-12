@@ -1369,3 +1369,8 @@ a.qtile { text-decoration: none; color: inherit; }
 .tfm-rt td.n, .tfm-rt th.n { white-space: nowrap; }
 @media (max-width: 600px) { .tfm-rt { font-size: 13px; } .tfm-rt td, .tfm-rt th { padding: 6px 5px; } .tfm-rt td:first-child { min-width: 96px; } }
 .tfm-main { color: var(--ink) !important; font-weight: 700; }
+
+/* Motivo de un ACWR no calculable en el tooltip */
+.tip-why{max-width:260px;margin-top:6px;padding-top:6px;border-top:1px solid #ecece7;color:#5f6159;font-size:11.5px;line-height:1.35;white-space:normal}
+.nc-why{display:block;margin-top:4px;font-size:11.5px;line-height:1.35;color:var(--ink-3,#6b6d66);font-weight:400;white-space:normal}
+.pg-why{margin-top:3px;font-size:11px;line-height:1.25;color:#7a7c75;text-align:center;max-width:100%}

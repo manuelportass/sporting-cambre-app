@@ -1,6 +1,7 @@
 'use strict';
-// Versión de prueba: ACWR con sesiones sin RPE (modos estricto / imputar / conocidos).
-// Simula un caso tipo «no viene los martes y no se marca la ausencia» borrando, solo en la demo, los RPE de los 2 últimos martes de un jugador.
+// Versión de prueba: 0 automático («sin confirmar») y motivo de los ACWR «n/c».
+// Solo en la demo: se desplazan las fechas para que acaben hoy y se borran RPE de un jugador para simular
+// sesiones sin RPE ni asistencia (dos ya fuera de plazo y la de hoy, aún en plazo).
 // Uso: node test/ui-acwr.js <carpeta capturas>
 const fs = require('fs'), http = require('http'), path = require('path');
 const { chromium } = require('playwright');
@@ -9,44 +10,57 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'client', 'dist-demo', '
 const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(html); }).listen(0);
 (async () => {
   const b = await chromium.launch(); const errs = [];
-  const ctx = await b.newContext({ viewport: { width: 1360, height: 900 }, locale: 'es-ES' });
+  const ctx = await b.newContext({ viewport: { width: 1360, height: 900 }, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/favicon|404/.test(m.text()) && errs.push(m.text()));
-  const shot = async (n, full = false) => { await p.waitForTimeout(600); await p.screenshot({ path: path.join(out, n + '.png'), fullPage: full }); };
   const api = (u, o = {}) => p.evaluate(async ([u, o]) => { const r = await fetch('/api' + u, { ...o, headers: { 'x-requested-with': 'scpf', 'content-type': 'application/json' } }); return { s: r.status, j: await r.json() }; }, [u, o]);
   await p.goto(`http://127.0.0.1:${s.address().port}/artifact`); await p.waitForSelector('.tile', { timeout: 90000 });
-  // Solo prueba: la demo trae datos hasta el 23/10; se desplazan las fechas para que acaben hoy y la gráfica tenga datos recientes
-  const shift = await p.evaluate(() => { const db = window.__scpfDemo.db; const last = db.prepare('SELECT max(date) d FROM load_entries').get().d; const t = new Date(); const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-    const n = Math.round((Date.parse(today) - Date.parse(last)) / 864e5) - 1; if (n <= 0) return 0;
-    for (const tb of ['team_sessions', 'load_entries', 'matches', 'wellness_entries']) { db.prepare(`UPDATE ${tb} SET date = date(date, '+${n + 1000} days')`).run(); db.prepare(`UPDATE ${tb} SET date = date(date, '-1000 days')`).run(); }
-    return n; });
-  console.log('Fechas de la demo desplazadas', shift, 'días');
-  const setMode = async m => { const cur = (await api('/settings')).j.load; const r = await api('/settings/load', { method: 'PUT', body: JSON.stringify({ value: { ...cur, missingMode: m } }) }); if (r.s !== 200) throw new Error(JSON.stringify(r.j)); };
+  const info = await p.evaluate(() => {
+    const db = window.__scpfDemo.db; const last = db.prepare('SELECT max(date) d FROM team_sessions').get().d; const t = new Date();
+    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    const n = Math.round((Date.parse(today) - Date.parse(last)) / 864e5);
+    if (n > 0) for (const tb of ['team_sessions', 'load_entries', 'matches', 'wellness_entries']) { db.prepare(`UPDATE ${tb} SET date = date(date, '+${n + 1000} days')`).run(); db.prepare(`UPDATE ${tb} SET date = date(date, '-1000 days')`).run(); }
+    return { n, today };
+  });
+  console.log('Fechas de la demo desplazadas', info.n, 'días · hoy', info.today);
   const players = (await api('/players?category=senior')).j;
-  const census = async () => { let ok = 0, est = 0, none = 0; for (const pl of players) { const ser = (await api(`/team/players/${pl.id}/load`)).j.series; const last = ser[ser.length - 1]; if (last.acwr == null) none++; else if (last.estimated) est++; else ok++; } return { ok, est, none }; };
-  for (const m of ['estricto', 'imputar', 'conocidos']) { await setMode(m); console.log('Hoy ·', m.padEnd(9), JSON.stringify(await census())); }
-  // Caso tipo «falta los martes»: jugador con más RPE; se borran (solo en la demo) sus RPE colectivos de los 2 últimos martes
   const pl = players[2];
-  const dels = await p.evaluate(id => { const db = window.__scpfDemo.db; const rows = db.prepare(`SELECT date FROM load_entries WHERE player_id=${id} AND kind='colectivo' AND strftime('%w',date)=(SELECT strftime('%w',date) FROM team_sessions ORDER BY date DESC LIMIT 1 OFFSET 1) ORDER BY date DESC LIMIT 2`).all().map(v => v.date); db.prepare(`DELETE FROM load_entries WHERE player_id=${id} AND kind='colectivo' AND date IN (${rows.map(d => `'${d}'`).join(',')})`).run(); return rows; }, pl.id);
-  console.log('Jugador de prueba', pl.id, pl.first_name, pl.last_name, '· sesiones sin RPE ni ausencia (simulado):', dels.join(', '));
-  for (const m of ['estricto', 'imputar', 'conocidos']) {
-    await setMode(m);
-    const ser = (await api(`/team/players/${pl.id}/load`)).j.series; const last = ser.slice(-8);
-    console.log(m.padEnd(9), last.map(x => `${x.date.slice(5)}:${x.acwr ?? '—'}${x.estimated ? '*' : ''}`).join(' '));
-    await p.click('nav >> text=Primer equipo'); await p.waitForTimeout(800);
-    await p.waitForSelector('.tile'); console.log('   tiles:', (await p.locator('.tile').allTextContents()).map(t => t.slice(0, 20)).join(' | '));
-    await p.click('.tile:has-text("Jugadores")'); await p.waitForTimeout(900);
-    await p.locator(`text=${pl.last_name}`).first().click();
-    await p.waitForSelector('text=ACWR · últimas 12 semanas', { timeout: 15000 }); await p.locator('text=ACWR · últimas 12 semanas').scrollIntoViewIfNeeded();
-    const card = p.locator('.card:has(h3:text-is("ACWR · últimas 12 semanas"))'); await p.waitForTimeout(700);
-    const pts = await card.locator('svg circle').evaluateAll(cs => cs.map(c => c.getAttribute('fill')));
-    console.log('   puntos en la gráfica:', pts.length, '· huecos (estimados):', pts.filter(f => f === '#fff').length);
-    // Tooltip sobre el último punto
-    const bb = await card.locator('svg circle').last().boundingBox().catch(() => null); if (bb) await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
-    await card.screenshot({ path: path.join(out, `a-${m}.png`) });
-  }
-  await setMode('imputar');
-  await p.click('nav >> text=Configuración'); await p.waitForTimeout(800); await p.click('.tabs button:has-text("Carga y colores")'); await p.waitForTimeout(600);
-  const sc = p.locator('.card:has(h3:text-is("Método de cálculo"))'); if (await sc.count()) await sc.screenshot({ path: path.join(out, 'b-ajustes.png') });
+  const dels = await p.evaluate(([id, today]) => {
+    const db = window.__scpfDemo.db;
+    const wd = db.prepare("SELECT strftime('%w',date) w FROM team_sessions WHERE date < ? AND session_type != 'Partido' ORDER BY date DESC LIMIT 1").get(today).w;
+    const rows = db.prepare(`SELECT date FROM load_entries WHERE player_id=? AND kind='colectivo' AND date < ? AND strftime('%w',date)=? ORDER BY date DESC LIMIT 2`).all(id, today, wd).map(x => x.date);
+    const hasToday = db.prepare("SELECT 1 FROM team_sessions WHERE date=? AND session_type != 'Partido'").get(today);
+    if (hasToday) rows.push(today);
+    for (const d of rows) db.prepare("DELETE FROM load_entries WHERE player_id=? AND kind='colectivo' AND date=?").run(id, d);
+    db.prepare('DELETE FROM team_attendance WHERE player_id=?').run(id);
+    return rows;
+  }, [pl.id, info.today]);
+  console.log('Jugador de prueba:', pl.first_name, pl.last_name, '· sesiones sin RPE ni asistencia (simulado):', dels.join(', '));
+  const ser = (await api(`/team/players/${pl.id}/load`)).j;
+  for (const x of ser.series.slice(-10)) console.log(' ', x.date, x.state.padEnd(13), 'ACWR', String(x.acwr ?? 'n/c').padEnd(5), x.acwr == null ? '→ ' + x.reasons.join(' · ') : (x.note || ''));
+  console.log('Indicador ACWR:', ser.indicators.acwr.value ?? 'n/c', '·', ser.indicators.acwr.short || '', '·', ser.indicators.acwr.explain);
+  // Ficha del jugador
+  await p.click('nav >> text=Primer equipo'); await p.waitForSelector('.tile'); await p.click('.tile:has-text("Jugadores")'); await p.waitForTimeout(900);
+  const chip = p.locator(`.pg:has-text("${pl.last_name}")`).first(); await chip.scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
+  await p.locator('.pg-grid, .pg').first().evaluate(() => {}).catch(() => {});
+  await p.screenshot({ path: path.join(out, 'c-plantilla.png'), clip: await chip.evaluate(el => { const r = el.getBoundingClientRect(); return { x: Math.max(0, r.x - 440), y: Math.max(0, r.y - 10), width: r.width + 460, height: r.height + 20 }; }) });
+  await chip.click(); await p.waitForSelector('text=ACWR · últimas 12 semanas', { timeout: 15000 }); await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(out, 'd-ficha.png') });
+  const card = p.locator('.card:has(h3:text-is("ACWR · últimas 12 semanas"))'); await card.scrollIntoViewIfNeeded();
+  const pts = await card.locator('svg circle').evaluateAll(cs => cs.map(c => c.getAttribute('fill')));
+  console.log('Gráfica: puntos', pts.length, '· huecos (semana con sesión sin confirmar):', pts.filter(f => f === '#fff').length);
+  const bb = await card.locator('svg circle').last().boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.waitForTimeout(500);
+  await card.screenshot({ path: path.join(out, 'e-grafica-hueco.png') });
+  // Tooltip en el día n/c (hoy): a la derecha del último punto
+  const svgb = await card.locator('svg.recharts-surface').first().boundingBox(); let found = false;
+  for (let x = svgb.x + svgb.width - 4; x > svgb.x + svgb.width - 60 && !found; x -= 2) { await p.mouse.move(x, svgb.y + svgb.height / 2); await p.waitForTimeout(120); found = await card.locator('text=No se calcula').count() > 0; }
+  console.log('Tooltip del día n/c con motivo:', found);
+  await card.screenshot({ path: path.join(out, 'f-grafica-nc.png') });
+  // Asistencia y pestaña de carga
+  const att = p.locator('.card:has(h3:text-is("Asistencia a entrenamientos"))'); await att.scrollIntoViewIfNeeded(); await att.screenshot({ path: path.join(out, 'g-asistencia.png') });
+  await p.click('.tabs button:has-text("Carga")').catch(() => {}); await p.waitForTimeout(900); await p.screenshot({ path: path.join(out, 'h-carga.png'), fullPage: false });
+  // Ajustes
+  await p.click('nav >> text=Configuración'); await p.waitForTimeout(800); await p.click('.tabs button:has-text("Carga y colores")');
+  await p.locator('.card:has(h3:text-is("Método de cálculo"))').screenshot({ path: path.join(out, 'i-ajustes.png') });
   console.log('Errores:', errs.length ? errs : 'ninguno');
   await b.close(); s.close();
 })().catch(e => { console.error(e); process.exit(1); });

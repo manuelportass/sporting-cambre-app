@@ -27,18 +27,10 @@ export default function Methodology() {
       <div className="card"><h3>3. Datos incompletos</h3>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           <li><b>Carga cero real:</b> el jugador registró la sesión con RPE 0, o no había sesión programada ese día.</li>
-          <li><b>Registro pendiente:</b> había un entrenamiento colectivo programado, el jugador no está marcado como ausente, justificado o lesionado (ni tiene una lesión abierta) y no envió su RPE. <b>No se interpreta como cero.</b></li>
+          {load.autoZero !== false && <li><b>Sin confirmar · carga 0 automática:</b> si a las {String((load.autoZeroHours ?? 12) % 24).padStart(2, '0')}:00 del {(load.autoZeroHours ?? 12) >= 24 ? `${1 + Math.floor((load.autoZeroHours ?? 12) / 24)}.º día` : 'día'} siguiente al entrenamiento ({load.autoZeroHours ?? 12} h desde el final del día) el jugador no tiene RPE ni asistencia marcada, la sesión cuenta como <b>carga 0</b> para el ACWR. No es una ausencia: no cuenta como falta ni quita la multa de RPE. Si después llega el RPE o se marca la asistencia, el dato real sustituye al 0. En la gráfica, el punto <b>hueco</b> indica que la última semana incluye alguna sesión sin confirmar.</li>}
+          <li><b>Registro pendiente:</b> había un entrenamiento colectivo programado, el jugador no está marcado como ausente, justificado o lesionado (ni tiene una lesión abierta) y no envió su RPE. <b>Mientras está en plazo no se interpreta como cero</b>{load.autoZero !== false ? ' (pasado el plazo, ver el punto anterior)' : ''}.</li>
           <li><b>Datos insuficientes:</b> menos de {load.acuteDays} días de exposición para la aguda o menos de {load.minChronicDays} para la crónica.</li>
-          {(load.missingMode || 'imputar') === 'estricto'
-            ? <li>No se calcula ACWR (aparece en gris, «n/c») si hay algún registro pendiente en la ventana aguda, más de {load.maxMissingChronic} en la crónica, exposición insuficiente o carga crónica igual a cero.</li>
-            : <>
-              <li><b>Sesiones sin RPE:</b> {load.missingMode === 'conocidos'
-                ? <>se saltan. La crónica es la media diaria de los últimos {load.chronicDays} días <b>con dato</b> (registrado o sin actividad) × 7, y la aguda la media diaria de los días con dato de la última semana × 7.</>
-                : <>se <b>estiman</b> con la carga media de las sesiones completadas del propio jugador en los últimos {load.chronicDays} días (no se toman como cero ni como ausencia).</>}</li>
-              <li>El ACWR se calcula si el jugador tiene RPE en al menos el {Math.round((load.minCompletedAcute ?? 0.5) * 100)} % de las sesiones de la última semana y el {Math.round((load.minCompletedChronic ?? 0.7) * 100)} % de las últimas 4 semanas. Si no, aparece en gris («sin datos suficientes»), nunca en rojo.</li>
-              <li>En la gráfica, el punto <b>hueco</b> indica un ACWR estimado (alguna sesión sin RPE en la ventana); el punto relleno, calculado con todos los RPE.</li>
-              <li>Si el jugador realmente no vino, márcalo como ausente: entonces la sesión cuenta como carga 0 real y deja de estimarse.</li>
-            </>}
+          <li>No se calcula ACWR (aparece en gris, «n/c», siempre con el motivo) si hay algún registro pendiente en la ventana aguda, más de {load.maxMissingChronic} en la crónica, exposición insuficiente o carga crónica igual a cero.</li>
           <li>Cada indicador muestra el periodo utilizado y la fecha y hora en que se calculó. Se recalcula cada vez que se abre la pantalla.</li>
         </ul></div>
       <div className="card"><h3>4. Colores</h3>

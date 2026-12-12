@@ -40,7 +40,7 @@ export default function TeamPlayer() {
   </div>;
 }
 
-const ATT_CELL = { asistio: ['#0ca30c', 'Asistió (RPE o asistencia)'], relleno: ['#a9c6ea', 'Sin RPE: relleno 5 × 90′'], sin_dato: ['#e2e3de', 'Sin dato'], ausente: ['#d03b3b', 'Ausente'], justificada: ['#fab219', 'Justificada / lesionado'] };
+const ATT_CELL = { asistio: ['#0ca30c', 'Asistió (RPE o asistencia)'], relleno: ['#a9c6ea', 'Sin RPE: relleno 5 × 90′'], sin_confirmar: ['#c9c2e8', 'Sin confirmar · carga 0 automática'], sin_dato: ['#e2e3de', 'Sin dato (aún en plazo)'], ausente: ['#d03b3b', 'Ausente'], justificada: ['#fab219', 'Justificada / lesionado'] };
 function Stat({ label, value, sub, color, children, onClick }) {
   return <button className="card stat" onClick={onClick} style={{ textAlign: 'left', cursor: onClick ? 'pointer' : 'default' }}>
     <span className="l">{label}</span><span className="v" style={color ? { color } : null}>{value}</span>{children}{sub && <span className="s">{sub}</span>}</button>;
@@ -71,7 +71,7 @@ function Overview({ id, data, go }) {
       <Stat label="Entrenamientos" value={<>{tr.attended}<small>/{tr.total}</small></>} color={pctColor} sub={tr.pct === null ? 'Sin sesiones' : `${tr.pct} % asistidos${tr.justified ? ` · ${tr.justified} justificados` : ''}`}>
         <span className="meter"><i style={{ width: (tr.pct || 0) + '%', background: pctColor }} /></span></Stat>
       <Stat label="Partidos" value={mp.played} sub={`${fmtNum(mp.minutes)}′ · ${mp.official} oficial${mp.official === 1 ? '' : 'es'}${mp.friendly ? ` · ${mp.friendly} amistoso${mp.friendly === 1 ? '' : 's'}` : ''}`} onClick={() => go('competicion')} />
-      <Stat label="ACWR" value={ind ? (ind.acwr.value === null ? 'n/c' : fmtNum(ind.acwr.value, 2)) : '…'} color={ind && ind.acwr.value !== null ? COLOR_HEX[ind.acwr.color] : undefined} sub={ind ? `${COLOR_LABEL[ind.acwr.color] || ''}` : null} onClick={() => go('carga')} />
+      <Stat label="ACWR" value={ind ? (ind.acwr.value === null ? 'n/c' : fmtNum(ind.acwr.value, 2)) : '…'} color={ind && ind.acwr.value !== null ? COLOR_HEX[ind.acwr.color] : undefined} sub={ind ? (ind.acwr.value === null ? <span className="nc-why">{ind.acwr.explain}</span> : `${COLOR_LABEL[ind.acwr.color] || ''}`) : null} onClick={() => go('carga')} />
       <Stat label="Aguda / crónica" value={ind ? <>{fmtNum(ind.acute.value)}<small> / {fmtNum(ind.chronic.value)}</small></> : '…'} sub="UA · últimos 7 días / media semanal 28 d" onClick={() => go('carga')} />
     </div>
     <div className="card"><div className="row between"><h3 style={{ margin: 0 }}>Asistencia a entrenamientos</h3><span className="small muted">desde {fmtDate(from)}</span></div>
@@ -92,6 +92,7 @@ function Indicator({ title, ind, digits = 0, extra }) {
   return <div className={'ind c-' + ind.color}>
     <span className="l">{title}</span>
     <div className="row" style={{ gap: 6, alignItems: 'baseline' }}><span className="v">{ind.value === null ? 'n/c' : fmtNum(ind.value, digits)}</span><span className="u">{ind.unit}</span></div>
+    {ind.value === null && ind.explain && <span className="nc-why">{ind.explain}</span>}
     {ind.color !== 'neutro' && <span className="small"><ColorBadge color={ind.color} /></span>}
     <details className="e"><summary style={{ cursor: 'pointer', color: 'var(--ink-3)' }}>Detalle</summary>
       <div><b>Periodo:</b> {ind.period}</div><div>{ind.explain}</div>
@@ -127,7 +128,7 @@ function LoadTab({ id }) {
     </details>
     <details className="card"><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Tabla de datos</summary>
       <div className="table-wrap" style={{ marginTop: 10, maxHeight: 360 }}><table className="t"><thead><tr><th>Fecha</th><th>Estado</th><th className="n">Carga día</th><th className="n">Aguda</th><th className="n">Crónica</th><th className="n">ACWR</th><th>Motivo n/c</th></tr></thead>
-        <tbody>{[...series].reverse().map(x => <tr key={x.date}><td>{fmtDate(x.date)}</td><td className="small">{x.state.replace('_', ' ')}</td><td className="n">{fmtNum(x.dayLoad)}</td><td className="n">{fmtNum(x.acute)}</td><td className="n">{fmtNum(x.chronic)}</td><td className="n">{fmtNum(x.acwr, 2)}</td><td className="small muted">{x.reasons.join(' · ')}</td></tr>)}</tbody></table></div>
+        <tbody>{[...series].reverse().map(x => <tr key={x.date}><td>{fmtDate(x.date)}</td><td className="small">{x.state === 'sin_confirmar' ? 'sin confirmar (0 auto.)' : x.state.replace('_', ' ')}</td><td className="n">{fmtNum(x.dayLoad)}</td><td className="n">{fmtNum(x.acute)}</td><td className="n">{fmtNum(x.chronic)}</td><td className="n">{fmtNum(x.acwr, 2)}</td><td className="small muted">{x.acwr === null ? x.reasons.join(' · ') : (x.note || '')}</td></tr>)}</tbody></table></div>
     </details>
   </div>;
 }
