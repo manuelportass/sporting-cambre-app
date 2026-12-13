@@ -166,7 +166,7 @@ function LoadTab({ id }) {
     </details>
     <details className="card"><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Tabla de datos</summary>
       <div className="table-wrap" style={{ marginTop: 10, maxHeight: 360 }}><table className="t"><thead><tr><th>Fecha</th><th>Estado</th><th className="n">Carga día</th><th className="n">Aguda</th><th className="n">Crónica</th><th className="n">ACWR</th><th>Motivo n/c</th></tr></thead>
-        <tbody>{[...series].reverse().map(x => <tr key={x.date}><td>{fmtDate(x.date)}</td><td className="small">{x.state === 'sin_confirmar' ? 'sin confirmar (0 auto.)' : x.state.replace('_', ' ')}</td><td className="n">{fmtNum(x.dayLoad)}</td><td className="n">{fmtNum(x.acute)}</td><td className="n">{fmtNum(x.chronic)}</td><td className="n">{fmtNum(x.acwr, 2)}</td><td className="small muted">{x.acwr === null ? x.reasons.join(' · ') : (x.note || '')}</td></tr>)}</tbody></table></div>
+        <tbody>{[...series].reverse().map(x => <tr key={x.date}><td>{fmtDate(x.date)}</td><td className="small">{x.state === 'sin_confirmar' ? 'sin confirmar (0 auto.)' : x.state === 'pendiente' ? 'pendiente (0 provisional)' : x.state.replace('_', ' ')}</td><td className="n">{fmtNum(x.dayLoad)}</td><td className="n">{fmtNum(x.acute)}</td><td className="n">{fmtNum(x.chronic)}</td><td className="n">{fmtNum(x.acwr, 2)}</td><td className="small muted">{x.acwr === null ? x.reasons.join(' · ') : (x.note || '')}</td></tr>)}</tbody></table></div>
     </details>
   </div>;
 }

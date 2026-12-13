@@ -102,7 +102,11 @@ test('0 automático: sesiones sin confirmar cuentan como carga 0 y los n/c lleva
   const ser = L.computeSeries({ entries, expectedDates: ['2026-12-08'], autoZeroDates: miss.filter(d => d !== '2026-12-08'), from: '2026-12-01', to: '2026-12-08', cfg });
   const d7 = ser.find(x => x.date === '2026-12-07');
   assert.ok(d7.acwr > 0 && d7.acwr < 1, String(d7.acwr)); assert.ok(d7.autoZero > 0); assert.match(d7.note, /sin confirmar/);
+  // La sesión aún en plazo cuenta provisionalmente como 0: el ACWR se calcula y se avisa
   const d8 = ser.find(x => x.date === '2026-12-08');
-  assert.equal(d8.acwr, null); assert.match(d8.reasons.join(' '), /Falta el RPE del mar 08\/12 .*mié 09\/12 a las 12:00/); assert.equal(d8.ncShort, 'falta RPE mar 08/12');
+  assert.ok(d8.acwr > 0, String(d8.acwr)); assert.equal(d8.pending, 1); assert.match(d8.note, /Provisional: falta el RPE del mar 08\/12 .*mié 09\/12 a las 12:00/);
+  // Sin 0 automático (método estricto) vuelve a ser n/c con su motivo
+  const st = L.computeSeries({ entries, expectedDates: ['2026-12-08'], autoZeroDates: [], from: '2026-12-08', to: '2026-12-08', cfg: { ...cfg, autoZero: false } })[0];
+  assert.equal(st.acwr, null); assert.match(st.reasons.join(' '), /Falta el RPE del mar 08\/12/); assert.equal(st.ncShort, 'falta RPE mar 08/12');
   assert.deepEqual(L.autoZeroDeadline('2026-12-08', 12), { date: '2026-12-09', hour: 12 });
 });
