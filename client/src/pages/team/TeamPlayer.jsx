@@ -67,11 +67,14 @@ function Unconfirmed({ id, onDone }) {
     <div className="unc-list">{list.map(x => <div key={x.session_id} className="unc-row">
       <div className="unc-d"><b>{fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</b><span className="small muted">{x.session_type}{x.planned_minutes ? ` · ${x.planned_minutes}′ previstos` : ''}</span></div>
       {edit && open !== x.session_id && <div className="row unc-act">
-        <button className="btn sm primary" onClick={() => { setOpen(x.session_id); setRpe(null); setMin(String(x.planned_minutes || u.data.defaultMinutes)); setErr(null); }}>Vino · cubrir RPE</button>
+        <button className="btn sm primary" onClick={() => { setOpen(x.session_id); setRpe(x.teamAvg ? Math.round(x.teamAvg.rpe) : null); setMin(String(x.teamAvg?.minutes || x.planned_minutes || u.data.defaultMinutes)); setErr(null); }}>Vino · cubrir RPE</button>
         <button className="btn sm" disabled={busy} onClick={() => send(x, { action: 'ausente' })}>No vino</button>
         <button className="btn sm ghost" disabled={busy} onClick={() => send(x, { action: 'justificada' })}>Justificada</button></div>}
       {edit && open === x.session_id && <div className="unc-form">
-        <span className="small muted">RPE de la sesión (0–10)</span>
+        {x.teamAvg ? <div className="unc-avg"><span>Media del equipo en este entrenamiento: <b>RPE {fmtNum(x.teamAvg.rpe, 1)}</b> · <b>{x.teamAvg.minutes}′</b> <span className="muted">({x.teamAvg.n} jugador{x.teamAvg.n === 1 ? '' : 'es'} con RPE)</span></span>
+          <button className="btn sm" onClick={() => { setRpe(Math.round(x.teamAvg.rpe)); setMin(String(x.teamAvg.minutes)); }}>Usar la media</button></div>
+          : <div className="unc-avg muted">Ningún compañero registró RPE en este entrenamiento: no hay media del equipo.</div>}
+        <span className="small muted">RPE de la sesión (0–10){x.teamAvg ? ' · propuesto: la media del equipo redondeada' : ''}</span>
         <div className="unc-rpe">{Array.from({ length: 11 }, (_, i) => <button key={i} className={'unc-b' + (rpe === i ? ' on' : '')} onClick={() => setRpe(i)}>{i}</button>)}</div>
         <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <Field label="Minutos"><input type="number" min="1" max="400" value={min} onChange={e => setMin(e.target.value)} style={{ width: 90 }} /></Field>

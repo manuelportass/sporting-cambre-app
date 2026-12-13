@@ -120,7 +120,13 @@ function indicators(series, s = settings()) {
 function unconfirmedSessions(playerId, from, to = today()) {
   const cfg = settings().load, now = new Date();
   return missingSessions(playerId, from, to).filter(s => autoZeroDue(s.date, cfg, now)).sort((a, b) => b.date.localeCompare(a.date))
-    .map(s => ({ session_id: s.id, date: s.date, session_type: s.session_type, planned_minutes: s.planned_minutes }));
+    .map(s => {
+      // Media del resto del equipo en esa sesión (RPE colectivos válidos), para rellenar con ella si el jugador vino
+      const m = db.prepare(`SELECT COUNT(*) n, AVG(rpe) rpe, AVG(duration_min) min FROM load_entries
+        WHERE status='valido' AND kind='colectivo' AND player_id != ? AND (team_session_id = ? OR (team_session_id IS NULL AND date = ?))`).get(playerId, s.id, s.date);
+      return { session_id: s.id, date: s.date, session_type: s.session_type, planned_minutes: s.planned_minutes,
+        teamAvg: m && m.n ? { n: m.n, rpe: Math.round(m.rpe * 10) / 10, minutes: Math.round(m.min) } : null };
+    });
 }
 
 module.exports = { seniorId, seniorPlayers, missingDates, missingSessions, unconfirmedSessions, autoZeroDue, playerSeries, availability, indicators, injuryPeriods };

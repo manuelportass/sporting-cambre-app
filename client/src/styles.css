@@ -1387,3 +1387,4 @@ a.qtile { text-decoration: none; color: inherit; }
 .unc-b{height:36px;border-radius:8px;border:1px solid #d9d6ea;background:#fff;font-weight:700;cursor:pointer}
 .unc-b.on{background:#d71920;border-color:#d71920;color:#fff}
 @media (max-width:560px){.unc-rpe{grid-template-columns:repeat(6,1fr)}}
+.unc-avg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:#fff;border:1px dashed #cfc8ef;font-size:13px}

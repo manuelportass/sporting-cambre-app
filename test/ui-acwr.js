@@ -59,7 +59,11 @@ const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html')
   const unc = p.locator('.card.unc'); await unc.scrollIntoViewIfNeeded(); await unc.screenshot({ path: path.join(out, 'j-sin-confirmar.png') });
   console.log('Sin confirmar en la ficha:', await unc.locator('.unc-row').count());
   await unc.locator('.unc-row').first().locator("button:has-text(\"cubrir RPE\")").click();
-  await unc.locator('.unc-b:text-is("6")').click(); await unc.locator('.unc-form input[type=number]').fill('90');
+  const avgTxt = await unc.locator('.unc-avg').innerText(); console.log('Media mostrada:', avgTxt.replace(/\s+/g, ' '));
+  const exp = await p.evaluate(([id, d]) => window.__scpfDemo.db.prepare("SELECT COUNT(*) n, ROUND(AVG(rpe),1) rpe, ROUND(AVG(duration_min)) min FROM load_entries WHERE status='valido' AND kind='colectivo' AND player_id != ? AND date = ?").get(id, d), [pl.id, dels[0]]);
+  console.log('Media esperada (consulta directa):', JSON.stringify(exp));
+  if (await unc.locator('button:has-text("Usar la media")').count()) await unc.locator('button:has-text("Usar la media")').click();
+  console.log('RPE propuesto:', await unc.locator('.unc-b.on').innerText(), '· minutos:', await unc.locator('.unc-form input[type=number]').inputValue());
   await unc.screenshot({ path: path.join(out, 'k-cubrir-rpe.png') });
   await unc.locator('button:has-text("Guardar")').click(); await p.waitForTimeout(1200);
   if (await p.locator('.card.unc').count()) { await p.locator('.card.unc .unc-row').first().locator('button:has-text("No vino")').click(); await p.waitForTimeout(1200); }
