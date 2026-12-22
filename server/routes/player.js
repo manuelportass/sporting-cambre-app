@@ -79,6 +79,10 @@ r.post('/team-fines/:id/void', h((req, res) => {
   res.json({ ok: true });
 }));
 
+// Sesión colectiva especial: entrenamiento añadido en Primer equipo → Sesiones un día que no es de los habituales
+const specialSession = date => db.prepare("SELECT * FROM team_sessions WHERE date=? AND session_type!='Partido' AND date NOT IN (SELECT date FROM matches) ORDER BY id LIMIT 1").get(date) || null;
+const isRpeDay = (date, s) => s.collectiveDays.includes(isoWeekday(date)) || !!specialSession(date);
+
 // Estado del día: sesiones programadas y si ya registró RPE/wellness
 r.get('/today', h((req, res) => {
   const t = req.query.date ? reqDate(req.query.date) : today();
@@ -88,7 +92,7 @@ r.get('/today', h((req, res) => {
   const rpe = db.prepare("SELECT * FROM load_entries WHERE player_id=? AND date=? AND status='valido' ORDER BY id").all(pid(req), t);
   const wellness = db.prepare("SELECT * FROM wellness_entries WHERE player_id=? AND date=? AND status='valido'").get(pid(req), t) || null;
   res.json({
-    date: t, weekday: WD[isoWeekday(t)], isCollectiveDay: s.collectiveDays.includes(isoWeekday(t)), sessions, match,
+    date: t, weekday: WD[isoWeekday(t)], isCollectiveDay: isRpeDay(t, s), sessions, match,
     rpe, wellness: wellness ? { ...wellness, scores: JSON.parse(wellness.scores) } : null,
     sessionTypes: s.sessionTypes.filter(t => !/^partido|amistoso/i.test(t)), extraTypes: s.extraTypes, collectiveDays: s.collectiveDays.map(d => WD[d]),
   });
@@ -103,6 +107,13 @@ r.get('/rpe-sessions', h((req, res) => {
     const done = db.prepare("SELECT session_type, rpe, duration_min, load_au FROM load_entries WHERE player_id=? AND date=? AND kind='colectivo' AND status='valido'").get(pid(req), d) || null;
     return { weekday: WD[wd], date: d, planned_minutes: ses?.planned_minutes || null, done };
   });
+  // Más las sesiones especiales de los últimos 7 días (días no habituales con sesión añadida por el preparador)
+  for (const ses of db.prepare("SELECT date, MAX(planned_minutes) planned_minutes FROM team_sessions WHERE session_type!='Partido' AND date BETWEEN ? AND ? AND date NOT IN (SELECT date FROM matches) GROUP BY date").all(L.addDays(t, -6), t)) {
+    if (s.collectiveDays.includes(isoWeekday(ses.date)) || out.some(x => x.date === ses.date)) continue;
+    const done = db.prepare("SELECT session_type, rpe, duration_min, load_au FROM load_entries WHERE player_id=? AND date=? AND kind='colectivo' AND status='valido'").get(pid(req), ses.date) || null;
+    out.push({ weekday: WD[isoWeekday(ses.date)], date: ses.date, planned_minutes: ses.planned_minutes || null, done, special: true });
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date));
   res.json(out);
 }));
 
@@ -116,7 +127,7 @@ r.post('/rpe', h((req, res) => {
   const isMatch = false;
   let match = null, teamSession = null;
   {
-    if (!s.collectiveDays.includes(isoWeekday(date))) throw bad(`El RPE solo se registra para las sesiones de ${s.collectiveDays.map(d => WD[d]).join(', ')}. Elige el día de la sesión que hiciste; para otros días usa «Entreno adicional».`);
+    if (!isRpeDay(date, s)) throw bad(`Ese día no hay sesión del equipo: el RPE se registra para las sesiones de ${s.collectiveDays.map(d => WD[d]).join(', ')} y los entrenamientos especiales que añada el preparador. Para otros días usa «Entreno adicional».`);
     if (db.prepare("SELECT 1 FROM load_entries WHERE player_id=? AND date=? AND kind='colectivo' AND status='valido'").get(pid(req), date)) throw new HttpError(409, `Ya registraste el RPE de la sesión del ${WD[isoWeekday(date)]}. Si hay un error, pídele una corrección desde Perfil → Mis registros enviados.`);
     teamSession = db.prepare("SELECT * FROM team_sessions WHERE date=? AND session_type!='Partido' ORDER BY (session_type=?) DESC LIMIT 1").get(date, session_type) || null;
   }

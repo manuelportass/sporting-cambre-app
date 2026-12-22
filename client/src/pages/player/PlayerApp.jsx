@@ -202,7 +202,7 @@ function RpeForm({ go, kind }) {
         <div className="stack" style={{ gap: 6 }}><span className="small" style={{ fontWeight: 600, color: 'var(--ink-2)' }}>Día de la sesión <span style={{ color: 'var(--accent)' }}>*</span></span>
           <div className="day-pick" role="radiogroup" aria-label="Día de la sesión">{(days.data || []).map(d => <button type="button" role="radio" key={d.date} aria-checked={v.date === d.date} disabled={!!d.done} className={v.date === d.date ? 'on' : ''}
             onClick={() => setV({ ...v, date: d.date, duration_min: d.planned_minutes ? String(d.planned_minutes) : v.duration_min })}>
-            <b>{d.weekday}</b><span>{d.done ? '✓ enviado' : fmtDate(d.date, { day: 'numeric', month: 'short' })}</span></button>)}</div></div>}
+            <b>{d.weekday}</b><span>{d.done ? '✓ enviado' : fmtDate(d.date, { day: 'numeric', month: 'short' })}</span>{d.special && <em className="day-sp">especial</em>}</button>)}</div></div>}
       <Field label={isExtra ? 'Tipo de entrenamiento' : 'Tipo de sesión'} required><select value={v.session_type} onChange={e => setV({ ...v, session_type: e.target.value })}>{types.map(x => <option key={x}>{x}</option>)}</select></Field>
       {isExtra && <Field label="Descripción o modalidad"><input type="text" value={v.description} onChange={e => setV({ ...v, description: e.target.value })} placeholder="p. ej. Gimnasio, tren inferior" /></Field>}
       <Field label="Duración real (minutos)" required><input type="number" inputMode="numeric" min="1" max="300" value={v.duration_min} onChange={e => setV({ ...v, duration_min: e.target.value })} /></Field>

@@ -320,7 +320,7 @@ table.t th.sortable { cursor: pointer; }
 .section-title { font: 700 14px var(--head); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 22px 0 8px; }
 .big-status { display: inline-flex; gap: 6px; }
 .big-status button { min-width: 46px; height: 40px; font-size: 14px; }
-.day-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.day-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }
 .day-pick button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
 .day-pick button b { font: 700 17px var(--head); text-transform: uppercase; letter-spacing: .04em; }
 .day-pick button span { font-size: 12px; color: var(--ink-3, #777); }
@@ -1388,3 +1388,5 @@ a.qtile { text-decoration: none; color: inherit; }
 .unc-b.on{background:#d71920;border-color:#d71920;color:#fff}
 @media (max-width:560px){.unc-rpe{grid-template-columns:repeat(6,1fr)}}
 .unc-avg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:#fff;border:1px dashed #cfc8ef;font-size:13px}
+.day-sp{display:block;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#d71920;margin-top:2px}
+.day-pick button.on .day-sp{color:#fff}

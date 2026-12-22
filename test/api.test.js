@@ -158,7 +158,8 @@ test('RPE: observaciones obligatorias, carga calculada en servidor, sin duplicad
   assert.equal((await player.post('/me/rpe', { date: tue, session_type: 'Entrenamiento', duration_min: 80, rpe: 6, notes: 'x' })).status, 409);
   assert.equal((await player.post('/me/rpe', { date: tue, session_type: 'Recuperación', duration_min: 80, rpe: 6, notes: 'x' })).status, 409); // una sola sesión por día
   const days = (await player.get('/me/rpe-sessions')).data;
-  assert.deepEqual(days.map(d => d.weekday), ['martes', 'jueves', 'viernes']);
+  assert.deepEqual(days.map(d => d.weekday).sort(), ['jueves', 'martes', 'viernes']); // en orden cronológico
+  assert.deepEqual(days.map(d => d.date), days.map(d => d.date).slice().sort());
   assert.ok(days.every(d => d.date <= today()));
   assert.ok(days.find(d => d.date === tue)?.done || !days.some(d => d.date === tue));
   const mon = addDays(tue, -1);
